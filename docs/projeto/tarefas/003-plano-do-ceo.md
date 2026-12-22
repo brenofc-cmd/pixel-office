@@ -1,6 +1,6 @@
 # 003: O CEO devolve um plano
 
-Agente: backend. Depende de: 002.
+Agente: dev-backend. Depende de: 002.
 
 ## Objetivo
 

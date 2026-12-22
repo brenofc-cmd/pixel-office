@@ -1,6 +1,6 @@
 # 006: Prova da Entrega 1
 
-Agente: qa. Depende de: 005. **Gasta cota do Claude: pedir ok do dono antes.**
+Agente: dev-qa. Depende de: 005. **Gasta cota do Claude: pedir ok do dono antes.**
 
 ## Objetivo
 

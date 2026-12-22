@@ -1,5 +1,5 @@
 ---
-name: arquiteto
+name: dev-arquiteto
 description: Define o desenho técnico antes de mudança que cruza servidor e tela. Só leitura.
 tools: Read, Grep, Glob
 model: sonnet

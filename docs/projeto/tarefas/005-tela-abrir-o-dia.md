@@ -1,6 +1,6 @@
 # 005: Tela "Abrir o dia"
 
-Agente: frontend. Depende de: 004.
+Agente: dev-frontend. Depende de: 004.
 
 ## Objetivo
 
@@ -27,3 +27,13 @@ Tela única para entregar o objetivo e aprovar o plano.
 ## Como testar
 
 Servidor com `PIXEL_OFFICE_HOME` descartável, abrindo cada estado no navegador com dados de teste em `objectives.json`. Os textos ficam em inglês até a Entrega 3.
+
+## Contrato e textos (já prontos no servidor)
+
+- Rotas, campos e regras: seção "Contrato" de [004](004-aprovar-e-executar.md)
+- Textos: `ui.objective.*` em `locales/en.json` e `tr.json`. Use essas chaves; crie outra só se faltar
+- Encaixes que já existem: `panelHooks`, `wireModal`, `officeApi`, `cur()` e `openTask` em `web/app.js`; `api`, `t`, `toast` e `escapeHtml`. Siga o padrão de `web/progress.js`
+- Como `board.objective` já chega com o quadro, `web/app.js` pode nem precisar mudar
+- "CEO planejando" é `rascunho`. Se o gerente estiver `idle` ou `error`, mostre que parou sem plano e o botão de pedir de novo
+- `pausado`: aviso e botão Retomar. Tarefa em `todo` sem `autoStart`, `blocked`: botão Iniciar (`POST /board/tasks/:id/start`)
+- `web/activity.js` também é permitido: o evento `objective` traz `data.status`; em `{state}` vai o texto de `ui.objective.st.*`

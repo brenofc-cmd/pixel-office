@@ -4,10 +4,12 @@ Uma linha por decisão, com data e motivo.
 
 | Data | Decisão | Motivo |
 |---|---|---|
-| 2026-12-22 | `CLAUDE_CODE_FORK_SUBAGENT=0` em `.claude/settings.json` | Sem isso o Claude Code roda subagentes em segundo plano e o CEO não consegue esperar um terminar |
+| 2026-12-22 | `CLAUDE_CODE_FORK_SUBAGENT=0` em `.claude/settings.json` | Sem isso o Claude Code roda subagentes em segundo plano e o líder não consegue esperar um terminar |
 | 2026-12-22 | `disableBypassPermissionsMode: "disable"` em `.claude/settings.json` | Faz valer a regra "nunca usar bypassPermissions" nas sessões do Claude Code |
-| 2026-12-22 | O commit de cada tarefa é feito pelo CEO, depois do APROVADO do qa | Garante um commit por tarefa aprovada; backend e frontend não fazem commit |
+| 2026-12-22 | O commit de cada tarefa é feito pelo `dev-lider`, depois do APROVADO do `dev-qa` | Garante um commit por tarefa aprovada; backend e frontend não fazem commit |
 | 2026-12-22 | Corrigir os testes no Windows antes de tudo (tarefa 001) | Sem testes rodando, o qa não pode aprovar nada |
+| 2026-12-22 | Agentes de desenvolvimento com prefixo `dev-`; `ceo` virou `dev-lider` | CEO e funcionários são do produto. O prefixo separa os dois e evita que o escritório sobrescreva um agente de mesmo nome |
+| 2026-12-22 | Novo agente `dev-jogo`, separado do `dev-frontend` | Ver os agentes trabalhando é o centro do produto, e `web/office.js` pede cuidado próprio |
 
 ## Entrega 1 (aprovadas pelo dono em 2026-12-22)
 

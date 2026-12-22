@@ -1,6 +1,6 @@
 # 002: Objetivo gravado no servidor
 
-Agente: backend. Depende de: 001. Antes, o `arquiteto` confirma tipos e rotas das tarefas 002 a 005 e o CEO grava o resultado aqui.
+Agente: dev-backend. Depende de: 001. Antes, o `dev-arquiteto` confirma tipos e rotas das tarefas 002 a 005 e o `dev-lider` grava o resultado aqui.
 
 ## Objetivo
 

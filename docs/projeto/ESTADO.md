@@ -6,18 +6,18 @@ Atualizado em: 2026-12-22
 
 ## Feito
 
-- Preparação: `CLAUDE.md`, `docs/projeto/`, cinco agentes em `.claude/agents/` e `.claude/settings.json`.
+- Preparação: `CLAUDE.md`, `docs/projeto/`, equipe `dev-*` em `.claude/agents/` e `.claude/settings.json`.
 - Fork criado: `origin` é `brenofc-cmd/pixel-office` (público), `upstream` é o projeto original.
 - Dependências instaladas com `npm ci`.
 - Tarefas 001 a 006 aprovadas pelo dono.
 
 ## Em andamento
 
-- Entrega 1, branch `entrega-1-abrir-o-dia`. Nenhuma tarefa começou.
+- Entrega 1, branch `entrega-1-abrir-o-dia`. 001 feita (`0dbd4d3`). 002 a 004: código escrito, em teste e revisão.
 
 ## Próximo passo
 
-1. Delegar a tarefa 001 ao `backend` e depois ao `qa`.
+1. Fechar 002 a 004 com o `dev-qa`, depois delegar a 005 ao `dev-frontend`.
 
 ## Linha de base (2026-12-22, código original, Windows, Node 26)
 

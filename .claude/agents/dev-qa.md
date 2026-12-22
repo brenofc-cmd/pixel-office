@@ -1,5 +1,5 @@
 ---
-name: qa
+name: dev-qa
 description: Verifica uma tarefa pronta contra o critério de pronto. Não corrige.
 tools: Read, Grep, Glob, Bash
 model: sonnet

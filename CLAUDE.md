@@ -1,8 +1,10 @@
 # Escritório (fork do Pixel Office)
 
-Jogo de escritório em pixel art, aberto no começo do dia: o dono diz o objetivo ao CEO, que o divide em tarefas e mostra o plano.
-O dono aprova uma vez, vê os funcionários trabalhando e pode pausar ou intervir.
+Organizador em forma de jogo: um escritório em pixel art onde o dono vê seus agentes do Claude trabalhando.
+Ele abre o dia com um objetivo, o CEO do escritório monta o plano, o dono aprova uma vez e acompanha, pausa ou intervém.
 No fim do dia recebe um relatório do que foi feito, com provas.
+
+Não confunda: a **equipe dev** (`.claude/agents/dev-*`) constrói este projeto. **CEO e funcionários** são do produto, dentro do escritório.
 
 Plano, estado, decisões e tarefas: [docs/projeto/](docs/projeto/). Comece sempre por [ESTADO.md](docs/projeto/ESTADO.md).
 
@@ -28,7 +30,7 @@ Ao desenvolver, use uma pasta de dados descartável, nunca o escritório real:
 - Bash: `PIXEL_OFFICE_HOME=/tmp/po-dev PORT=4848 npm run dev`
 
 Não abra o escritório com a pasta de trabalho apontando para este repositório: `syncClaudeAgents` (`src/server/agents.ts`)
-grava em `.claude/agents/` e sobrescreve arquivo com o mesmo nome de um funcionário (ex.: `ceo.md`).
+grava em `.claude/agents/` e sobrescreve arquivo com o mesmo nome de um funcionário.
 
 ## Mapa
 
@@ -43,8 +45,8 @@ grava em `.claude/agents/` e sobrescreve arquivo com o mesmo nome de um funcion�
 - `scripts/`: testes (`test-*.mjs`) e verificações. `catalog/`: catálogos de habilidades e integrações
 - `templates/`: modelo de funcionário. `bin/`: linha de comando
 - `docs/projeto/`: plano, estado, decisões e tarefas deste fork
-- `.claude/agents/`: `ceo`, `arquiteto`, `backend`, `frontend` e `qa` são a equipe deste fork.
-  Os demais (`cansu`, `cumali`, `erdal`, `faruk`, `feride`, `melisa`, `zeliha`) vieram do projeto original: não use
+- `.claude/agents/`: a equipe dev é `dev-lider`, `dev-arquiteto`, `dev-backend`, `dev-frontend`, `dev-jogo` e `dev-qa`.
+  Os outros sete arquivos são funcionários de exemplo do projeto original: não use
 
 ## Regras permanentes
 
