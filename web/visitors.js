@@ -12,11 +12,16 @@
   const CSS_TEXT = `
 .visitor-label, .visitor-more { position: absolute; transform: translate(-50%, 0); box-sizing: border-box; text-align: center; white-space: nowrap;
   font-family: "Silkscreen", monospace; font-size: 10px; line-height: 1.25; color: #eafffd; background: rgba(12, 26, 34, .85); border: 1px dashed ${AQUA}; border-radius: 4px; padding: 0 3px; }
-.visitor-label span, .visitor-label small { display: block; overflow: hidden; text-overflow: ellipsis; }
-.visitor-label small { font-family: "IBM Plex Mono", monospace; font-size: 9px; color: #bfe6e4; }
+.labels .label { z-index: 1; } /* an employee's name stays above the visitors' tags */
+.visitor-label span { display: block; max-width: var(--w); margin: 0 auto; overflow: hidden; text-overflow: ellipsis; }
+.visitor-label small { display: flex; justify-content: center; font-family: "IBM Plex Mono", monospace; font-size: 9px; color: #bfe6e4; }
+/* the state is never cut: the project gets what is left of the tag's width, and a state wider than that widens the tag */
+.visitor-label em, .visitor-label i { font-style: normal; flex: none; }
+.visitor-label em { max-width: max(0px, calc(var(--w) - var(--state) - 1ch - 4px)); overflow: hidden; text-overflow: ellipsis; }
+.visitor-label i::before { content: "·"; margin: 0 2px; }
 .visitor-label.waiting, .visitor-more.waiting { background: #ffd166; color: #3a2a00; border: 1px solid #3a2a00; }
 .visitor-label.waiting small { color: #3a2a00; }
-.labels.compact .visitor-label small { display: none; }
+.labels.compact .visitor-label em, .labels.compact .visitor-label i::before { display: none; }
 .visitor-card { position: absolute; z-index: 6; width: 230px; max-height: 260px; overflow: auto; box-sizing: border-box; padding: 8px 10px; border-radius: 8px;
   background: #111a22; border: 1px solid ${AQUA}; color: #eafffd; font: 11px/1.45 "IBM Plex Mono", monospace; box-shadow: 0 10px 30px rgba(0,0,0,.6); overflow-wrap: anywhere; }
 .visitor-card b { display: block; font-family: "Silkscreen", monospace; font-size: 11px; margin-right: 18px; }
@@ -39,7 +44,7 @@
   const dist = (a, b) => Math.hypot(a.tx - b.tx, a.ty - b.ty);
   const tr = (k, vars) => t("ui.visitors." + k, vars);
   const stateText = (v) => tr("state." + v.state);
-  const subText = (v) => (v.kind === "subagent" ? tr("sub") + " · " : "") + (v.state === "waiting" ? stateText(v) : `${v.project || "?"} · ${stateText(v)}`);
+  const subText = (v) => (v.kind === "subagent" ? tr("sub") + " · " : "") + `${v.project || "?"} · ${stateText(v)}`;
 
   // Free, reachable tiles away from doors, the entrance, desks and room names, in the order they are filled. `strict` also keeps
   // one tile of air around the places employees hang out at.
@@ -199,13 +204,22 @@
       for (const [id, el] of this.els) if (!ids.has(id)) { el.remove(); this.els.delete(id); }
       for (const v of shown) {
         let el = this.els.get(v.id);
-        if (!el) { el = document.createElement("div"); el.append(document.createElement("span"), document.createElement("small")); this.els.set(v.id, el); }
+        if (!el) {
+          el = document.createElement("div");
+          const line = document.createElement("small");
+          line.append(document.createElement("em"), document.createElement("i"));
+          el.append(document.createElement("span"), line);
+          this.els.set(v.id, el);
+        }
         if (!el.isConnected) host.appendChild(el);
         const p = this.at.get(v.id);
         this.put(el, "visitor-label " + v.state, (p.tx * TILE + 16) * s, (p.ty * TILE + TILE + 2) * s);
-        el.style.maxWidth = APART * TILE * s - 4 + "px";
-        this.text(el.firstChild, v.name);
-        this.text(el.lastChild, subText(v));
+        const [project, state] = el.lastChild.children;
+        el.style.setProperty("--w", APART * TILE * s - 12 + "px"); // 12: the gap to the next tag, padding and border
+        el.style.setProperty("--state", stateText(v).length + "ch");
+        this.text(el.firstChild, (v.kind === "subagent" ? "↳ " : "") + v.name);
+        this.text(project, v.project || "?");
+        this.text(state, stateText(v));
       }
       const n = this.away ? 0 : this.hidden.length;
       if (!n) { this.more?.remove(); this.more = null; return; }
@@ -260,6 +274,7 @@
       el.appendChild(x);
       if (id === null) { // the ones that did not fit
         this.scene = null; this.sync();
+        if (!this.hidden.length) return this.close(); // everybody fits now
         line("b", tr("hiddenTitle", { n: this.hidden.length }));
         for (const v of this.hidden) line("p", `${v.name} · ${subText(v)}`);
         return;
