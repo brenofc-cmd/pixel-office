@@ -51,6 +51,33 @@ a { color: var(--accent); }
 .menu-pop .legend-item { display: inline-flex; align-items: center; gap: 5px; font-size: 11px; color: var(--muted); }
 .brand { display: flex; align-items: center; gap: 10px; font-family: "Silkscreen", monospace; font-size: 16px; letter-spacing: 2px; color: var(--text); text-decoration: none; }
 .brand-dot { width: 10px; height: 10px; background: var(--accent); box-shadow: 0 0 12px var(--accent); }
+/* top bar under pressure: brand and button names give way first, whole (the name drops to a clipped second line, never half a word);
+   icons and badges stay, names remain in the tooltip and aria-label. With room to spare nothing changes. */
+@media (min-width: 761px) {
+  .topbar > .brand, .topbar > .tools, .tools > .menu, .topbar > .btn:not(.primary) { flex: 0 1 auto; }
+  .topbar > .brand { min-width: 10px; }
+  .topbar > .btn:not(.primary) { min-width: 40px; }
+  .topbar > .tools { min-width: 120px; }
+  .tools > .menu { min-width: 56px; }
+  #btnTools { min-width: 56px; max-width: 100%; }
+  .topbar > #btnMeeting { min-width: 40px; }
+  .topbar > #btnBoard, .topbar > #btnObjective { min-width: 68px; }
+  .topbar .brand-name, .topbar .btn:not(.primary) > span[data-i18n] { display: flex; flex-wrap: wrap; min-width: 0; height: 1.25em; line-height: 1.25em; overflow: hidden; }
+  .topbar .brand-name::before, .topbar .btn:not(.primary) > span[data-i18n]::before { content: ""; width: 0; height: 1.25em; }
+}
+/* (label already hidden there: icon and badge never squeeze) */
+@media (max-width: 1400px) { .topbar > #btnObjective { flex: none; min-width: 0; } }
+/* from 1024px: secondary chip texts go (value, colour and tooltip stay) */
+@media (max-width: 1400px) {
+  .topbar { gap: 8px; padding: 0 10px; }
+  .topbar .strip { margin-left: 0; padding: 0 8px; }
+  .topbar .strip-chip .lbl, .topbar .pxp-mini, .topbar #stripMode { display: none; }
+}
+/* narrower: the brand, Board and Meeting keep only dot, icon and badge; Tools and Close the day keep their names */
+@media (min-width: 761px) and (max-width: 1200px) {
+  .topbar .brand-name, .topbar > #btnBoard > span[data-i18n], .topbar > #btnMeeting > span[data-i18n] { display: none; }
+  .topbar > #btnBoard, .topbar > #btnMeeting, .topbar > .brand { flex: none; min-width: 0; }
+}
 .crumb { color: var(--muted); font-size: 12px; flex: 1; }
 /* office tabs: one line, scroll sideways when there are many */
 .offices { display: flex; gap: 4px; margin-left: 4px; flex: 0 1 auto; min-width: 0; overflow-x: auto; overflow-y: hidden; scrollbar-width: none; -webkit-overflow-scrolling: touch; padding: 2px 0; }

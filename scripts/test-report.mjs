@@ -78,10 +78,10 @@ function input(data, cwd, extra = {}) {
   const md = await buildReport(o.make());
   const done = items(md, "Done (4)");
   assert.equal(done.length, 4);
-  assert.match(done[0], /^#1 Commit \(click\)\(http:\/\/x\.test\) — Ana: verified: server\.proof\.commitOk \([0-9a-f]{40}\)$/);
-  assert.match(done[1], /verified: server\.proof\.testOk$/);
-  assert.match(done[2], /verified: server\.proof\.testOk$/);
-  assert.match(done[3], /not verified: server\.proof\.missing$/);
+  assert.match(done[0], /^#1 Commit \(click\)\(http:\/\/x\.test\) — Ana: verified: the commit exists \([0-9a-f]{40}\)$/);
+  assert.match(done[1], /verified: the test command passed$/);
+  assert.match(done[2], /verified: the test command passed$/);
+  assert.match(done[3], /not verified: no proof was given$/);
   assert.equal(fs.readFileSync(runs, "utf8"), "x", "the test command ran once for two tasks");
   assert.deepEqual(items(md, "Not done (4)"), [
     `#5 Stuck — Ana: blocked — agent's note (not verified): "no key for the API"`,
@@ -156,7 +156,7 @@ function input(data, cwd, extra = {}) {
 // ---- the routes, on a real server with an empty office ----
 {
   const home = dir("server"), port = 4900 + Math.floor(Math.random() * 10);
-  const child = spawn(process.execPath, [path.join(root, "bin/pixel-office.js"), "--global", "--no-open", "--port", String(port)], { env: { ...process.env, PIXEL_OFFICE_HOME: home, PIXEL_OFFICE_CLAUDE_DIR: dir("claude") }, stdio: "ignore" });
+  const child = spawn(process.execPath, [path.join(root, "bin/pixel-office.js"), "--global", "--no-open", "--port", String(port)], { env: { ...process.env, PIXEL_OFFICE_HOME: home, PIXEL_OFFICE_LOCALE: "en", PIXEL_OFFICE_CLAUDE_DIR: dir("claude") }, stdio: "ignore" });
   const url = `http://127.0.0.1:${port}/api`;
   const call = async (p, method = "GET") => { const r = await fetch(url + p, { method }); return { status: r.status, body: await r.json() }; };
   try {

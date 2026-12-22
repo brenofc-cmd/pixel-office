@@ -4336,6 +4336,7 @@
       "byTask": "Most expensive tasks",
       "today": "today",
       "days": "{n} days",
+      "days_one": "{n} day",
       "none": "Nothing spent yet.",
       "kind": {
         "chat": "chat",
@@ -5222,7 +5223,7 @@
     },
     "board": {
       "button": "Board",
-      "buttonTip": "Tasks and shared notebook",
+      "buttonTip": "Board: tasks and shared notebook",
       "title": "Board",
       "tabTasks": "Tasks",
       "tabNotes": "Shared notebook",

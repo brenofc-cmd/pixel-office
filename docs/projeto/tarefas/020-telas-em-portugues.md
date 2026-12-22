@@ -13,3 +13,17 @@ Agente: dev-frontend. Entrega 3. Pode começar já; completa no fim com as chave
 - Arquivos: `locales/pt.json`, `scripts/check-locales.mjs`, `web/shared.js` (só `LOCALE_TAG`)
 - Pronto quando: `check-locales` falha ao faltar chave obrigatória, sobrar chave ou faltar em `en`/`tr`. Capturas das telas principais em
   português, sem texto cortado
+
+## Segunda parte (2026-12-22)
+
+Contratar e configurar o CEO são os primeiros passos do dono, então também entram como obrigatórios: `ui.hire`, `ui.profile`, `ui.perms`,
+`ui.models`, `ui.efforts`, `ui.presets`, `ui.welcome`, `ui.meeting`, `ui.activity`, `ui.events`, `ui.away`, `ui.notify`, `ui.themes`.
+"0 nota" vira "0 notas": ajuste mínimo do plural em `t()` de `web/shared.js`, só para o português.
+
+## Correção depois da 1ª reprovação (2026-12-22)
+
+Em 1024x700 o topo em português corta "Reunião" e deixa "+ Contratar" fora da tela (em inglês já cortava "+ Hire").
+
+- O topo cabe inteiro a partir de 1024 px, em português e em inglês, com folga para mais um botão ("Fechar o dia", da 019): compactar ou
+  esconder rótulos secundários, mantendo o nome na dica do mouse e no `aria-label`
+- Arquivo a mais: `web/style.css` (só o topo). Em 1366 px nada muda. "1 dias" em `ui.costs.days` vira "1 dia"

@@ -8,10 +8,11 @@ function tget(key) {
 const GLOBAL_VARS = { project: PO.projectDisplay || "." };
 // Plurals: when vars.n is a number and the language calls it "one" (English 1, not Turkish), a sibling key
 // `<key>_one` is used if the locale has it ("1 action", not "1 actions").
+// Portuguese rules call 0 "one" too, but Brazilians write "0 notas".
 const PLURALS = (() => { try { return new Intl.PluralRules(PO.locale); } catch { return null; } })();
 function t(key, vars = {}) {
   let v = tget(key);
-  if (typeof vars.n === "number" && PLURALS && PLURALS.select(vars.n) === "one") { const one = tget(key + "_one"); if (typeof one === "string") v = one; }
+  if (typeof vars.n === "number" && !(vars.n === 0 && PO.locale === "pt") && PLURALS && PLURALS.select(vars.n) === "one") { const one = tget(key + "_one"); if (typeof one === "string") v = one; }
   const s = typeof v === "string" ? v : key;
   return s.replace(/\{(\w+)\}/g, (_, k) => (k in vars ? String(vars[k]) : k in GLOBAL_VARS ? GLOBAL_VARS[k] : `{${k}}`));
 }
@@ -159,7 +160,7 @@ function daysSince(iso) {
   return d < 0 ? 0 : d;
 }
 
-const LOCALE_TAG = PO.locale === "tr" ? "tr-TR" : "en-US";
+const LOCALE_TAG = PO.locale === "tr" ? "tr-TR" : PO.locale === "pt" ? "pt-BR" : "en-US";
 function fmtDate(ts) {
   if (!ts) return "—";
   return new Date(ts).toLocaleString(LOCALE_TAG, { day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" });

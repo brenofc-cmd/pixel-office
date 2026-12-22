@@ -18,7 +18,7 @@
 </head>
 <body>
   <header class="topbar">
-    <div class="brand">
+    <div class="brand" data-i18n-title="ui.brand" data-i18n-aria="ui.brand">
       <span class="brand-dot"></span>
       <span class="brand-name" data-i18n="ui.brand">OFFICE</span>
     </div>
@@ -34,7 +34,7 @@
     </div>
     <div class="tools">
       <div class="menu" id="toolsMenu">
-        <button class="btn small" id="btnTools" type="button" aria-haspopup="true" aria-expanded="false"><span>🧰</span> <span data-i18n="ui.tools.button"></span> <span class="menu-caret">▾</span></button>
+        <button class="btn small" id="btnTools" type="button" data-i18n-title="ui.tools.button" data-i18n-aria="ui.tools.button" aria-haspopup="true" aria-expanded="false"><span>🧰</span> <span data-i18n="ui.tools.button"></span> <span class="menu-caret">▾</span></button>
         <div class="menu-pop" id="toolsPop" role="menu" hidden>
           <button class="menu-item" id="btnLayout" type="button" role="menuitem"><span class="mi-i">✏️</span><span class="mi-t"><b data-i18n="ui.tools.layout"></b><small data-i18n="ui.tools.layoutSub"></small></span></button>
           <button class="menu-item" id="btnShop" type="button" role="menuitem"><span class="mi-i">🛒</span><span class="mi-t"><b data-i18n="ui.tools.shop"></b><small data-i18n="ui.tools.shopSub"></small></span></button>
@@ -52,9 +52,9 @@
       <button class="icon-btn small" id="btnGuide" type="button" data-i18n-title="ui.guide.btn" data-i18n-aria="ui.guide.btn">?</button>
       <button class="icon-btn small" id="btnSettings" type="button" data-i18n-title="ui.settings.btn">⚙</button>
     </div>
-    <button class="btn small" id="btnObjective" type="button" data-i18n-title="ui.objective.tip"><span>🎯</span> <span class="obj-btn-label" data-i18n="ui.objective.button"></span><span class="badge" id="objectiveBadge" hidden>!</span></button>
-    <button class="btn small" id="btnBoard" data-i18n-title="ui.board.buttonTip"><span>📋</span> <span data-i18n="ui.board.button"></span><span class="badge" id="boardBadge" hidden></span></button>
-    <button class="btn small" id="btnMeeting" data-i18n-title="ui.meeting.buttonTip"><span>👥</span> <span data-i18n="ui.meeting.button"></span></button>
+    <button class="btn small" id="btnObjective" type="button" data-i18n-title="ui.objective.tip" data-i18n-aria="ui.objective.button"><span>🎯</span> <span class="obj-btn-label" data-i18n="ui.objective.button"></span><span class="badge" id="objectiveBadge" hidden>!</span></button>
+    <button class="btn small" id="btnBoard" data-i18n-title="ui.board.buttonTip" data-i18n-aria="ui.board.button"><span>📋</span> <span data-i18n="ui.board.button"></span><span class="badge" id="boardBadge" hidden></span></button>
+    <button class="btn small" id="btnMeeting" data-i18n-title="ui.meeting.buttonTip" data-i18n-aria="ui.meeting.button"><span>👥</span> <span data-i18n="ui.meeting.button"></span></button>
     <button class="btn small" id="btnReport" type="button" data-i18n-title="ui.report.tip" data-i18n-aria="ui.report.button"><span>🌙</span> <span data-i18n="ui.report.button"></span></button>
     <a class="btn primary small" id="hireLink" href="hire.html" data-i18n="ui.hireButton">+ Hire</a>
     <div class="clock" id="clock">--:--</div>

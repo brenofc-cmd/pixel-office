@@ -57,7 +57,7 @@ let server, out = "";
 const boot = () => {
   server = spawn(process.execPath, [path.join(root, "bin/pixel-office.js"), "--global", "--no-open", "--port", String(port)], {
   stdio: ["ignore", "pipe", "pipe"],
-  env: { ...process.env, HOME: base, USERPROFILE: base, PIXEL_OFFICE_HOME: path.join(base, "office"), PIXEL_OFFICE_SAMPLES: "1", PIXEL_OFFICE_SICK_CHANCE: "0", PIXEL_OFFICE_STUCK_CHECK_MS: "200", PIXEL_OFFICE_STUCK_MS: "400",
+  env: { ...process.env, HOME: base, USERPROFILE: base, PIXEL_OFFICE_HOME: path.join(base, "office"), PIXEL_OFFICE_SAMPLES: "1", PIXEL_OFFICE_LOCALE: "en", PIXEL_OFFICE_SICK_CHANCE: "0", PIXEL_OFFICE_STUCK_CHECK_MS: "200", PIXEL_OFFICE_STUCK_MS: "400",
     PIXEL_OFFICE_SDK_EXECUTABLE: FAKE_CLAUDE, PIXEL_OFFICE_FAKE_LOG: events, PIXEL_OFFICE_CLAUDE_BIN: agents, PIXEL_OFFICE_CLAUDE_DIR: base },
   });
   server.stdout.on("data", (d) => { out += d; });

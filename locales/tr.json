@@ -4281,6 +4281,7 @@
       "byTask": "En pahalı görevler",
       "today": "bugün",
       "days": "{n} gün",
+      "days_one": "{n} gün",
       "none": "Henüz harcama yok.",
       "kind": {
         "chat": "sohbet",
@@ -5167,7 +5168,7 @@
     },
     "board": {
       "button": "Pano",
-      "buttonTip": "Görevler ve ortak defter",
+      "buttonTip": "Pano: görevler ve ortak defter",
       "title": "Pano",
       "tabTasks": "Görevler",
       "tabNotes": "Ortak defter",
