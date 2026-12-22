@@ -286,7 +286,6 @@
       line("p", v.kind === "subagent" ? tr("subOf", { name: mother?.name || "?" }) : tr("session"));
       line("p", tr("project", { name: v.project || "?" }));
       line("p", tr("stateSince", { state: stateText(v), time: new Date(v.since).toLocaleTimeString(PO.locale, { hour: "2-digit", minute: "2-digit" }) }));
-      if (v.description) line("p", v.description);
     }
   }
 

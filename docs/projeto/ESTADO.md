@@ -9,21 +9,20 @@ Atualizado em: 2026-12-22
 - Preparação: `CLAUDE.md`, `docs/projeto/`, equipe `dev-*` em `.claude/agents/` e `.claude/settings.json`.
 - Fork criado: `origin` é `brenofc-cmd/pixel-office` (público), `upstream` é o projeto original. Dependências instaladas.
 - Entrega 1, branch `entrega-1-abrir-o-dia`: 001 a 006 e 011. Provada com o Claude de verdade, pela API e pela tela (cerca de US$ 0,67).
+- Entrega 1B, branch `entrega-1b-agentes-claude-code`: 007 a 010 e 022. Provada com sessões reais (cerca de US$ 0,33).
 
-## Em andamento (2026-12-22, 15:30)
+## Em andamento
 
-Cópias de trabalho: ver `git worktree list`. Trabalho sem commit nelas ainda espera o `dev-qa`.
+Cópias de trabalho: `git worktree list`. O que está sem commit nelas espera o `dev-qa`.
 
-- Entrega 1B (pasta principal): 007, 008, 009 e 022 com commit. 010 reprovada uma vez (título da sessão vinha da conversa); correção feita,
-  prova sendo repetida.
-- Entrega 2: 013 com commit em `tmp-013`, já juntada à branch da entrega. 012 (cópia `e2`) reprovada uma vez, corrigida, em conferência.
-  015 (cópia `t015`) feita, espera a 014 para ser conferida; textos em `scratchpad/p015/keys.json`.
-- Entrega 3: 020 (cópia `t020`) reprovada uma vez, corrigida, em conferência.
-- Depois da 012: 014 e 017 em paralelo só se não tocarem os mesmos arquivos (as duas mexem em `locales/`).
+- Entrega 2, cópia `e2`: 012 e 013 com commit. 014 em andamento. 015 feita na cópia `t015`. Conferir 014 e 015 juntas, depois 016.
+- Entrega 3: 017 (`t017`) e 018 (`t018`) em andamento, 019 (`t019`) feita. Conferir as três juntas, depois 021.
+- 020 (`t020`) parada: reprovada duas vezes, a segunda por 2 px em 1366 px. Correção conhecida (1.5em para 1.25em), espera o ok do dono.
+- Cópia para o dono usar: `C:\Users\brend\pixel-office-usar`. Atualizar a cada entrega aprovada.
 
 ## Próximo passo
 
-1. 009 e 010. 2. Entrega 2: 012 a 016. 3. Entrega 3: 017 a 021. Todas já escritas em `tarefas/`.
+1. Entrega 2: 014 a 016. 2. Entrega 3: 017 a 021. Todas já escritas em `tarefas/`.
 - O dono aprovou em 2026-12-22 seguir sem parar entre as entregas e criar as tarefas das entregas 2 e 3 sem pedir ok.
   Claude de verdade só na prova final de cada entrega, teto de US$ 2 em cada uma.
 

@@ -49,7 +49,7 @@ Arquivo novo `src/server/claude-sessions.ts` que descobre quem está trabalhando
    `drawPerson` com transparência e anel tracejado. Recriar etiquetas se `setEmployees` as apagar.
 5. Testes: `PIXEL_OFFICE_CLAUDE_BIN` (se `.mjs`, roda com `process.execPath`) e `PIXEL_OFFICE_CLAUDE_DIR` (padrão `CLAUDE_CONFIG_DIR` ou
    `~/.claude`), lidas a cada ciclo.
-6. Privacidade: do comando, só `sessionId, cwd, name, status, startedAt`; do meta, só `agentType, description, finished`. Vai à tela `name` (40),
-   `description` (80) e `basename(cwd)`. Nunca abrir `.jsonl`, enviar `waitingFor` ou caminho completo, nem gravar em disco. Não registrar
+6. (Mudou na 010: `name` e `description` saem da conversa e não são mais lidos nem enviados.) Privacidade: do comando, só `sessionId, cwd, status, startedAt`; do meta, só `agentType, finished`. Vai à tela o tipo (40)
+   e `basename(cwd)`. Nunca abrir `.jsonl`, enviar `waitingFor` ou caminho completo, nem gravar em disco. Não registrar
    saída do comando nem texto de erro de JSON: só o `reason`. Na tela, `textContent`.
 7. Windows: `execFile` sem shell, `windowsHide`, limite de 10 s e de 1 MB. `ENOENT` vira `missing`; erro ou demora, `failed`; formato, `format`.

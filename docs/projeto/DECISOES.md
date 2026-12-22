@@ -44,3 +44,4 @@ Uma linha por decisão, com data e motivo.
 | 2026-12-22 | Claude simulado por `PIXEL_OFFICE_SDK_EXECUTABLE`, só para teste | Testar pausa e parada sem gastar cota |
 | 2026-12-22 | Prova por teste só roda o comando que o dono puser em `config.json` | O servidor executa sem perguntar: não pode vir de um agente. Sem comando, sai "não verificado" |
 | 2026-12-22 | Não havia rota de pausar: `pausado` só nascia no reinício | Achado do `dev-arquiteto`; a 014 cria |
+| 2026-12-22 | Visitante mostra só pasta do projeto, tipo e estado, sem título da sessão nem descrição do subagente | A 010 mostrou que o Claude Code gera o título a partir da conversa, e o plano proíbe conteúdo de conversa na tela |

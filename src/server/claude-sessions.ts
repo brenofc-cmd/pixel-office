@@ -1,6 +1,7 @@
 // Who is working in Claude Code outside the office: sessions come from `claude agents --json`, subagents from the
 // *.meta.json files of the live sessions. Read only: nothing is written to disk, no conversation file is ever opened,
-// and nothing the command or the files say is logged (only the reason of an empty list).
+// and nothing the command or the files say is logged (only the reason of an empty list). A session's `name` and a
+// subagent's `description` are written by the model from the conversation: neither is read.
 import { execFile } from "node:child_process";
 import fsp from "node:fs/promises";
 import os from "node:os";
@@ -12,7 +13,6 @@ export interface Visitor {
   kind: "session" | "subagent";
   parentId?: string;
   name: string;
-  description?: string;
   project: string;
   state: "working" | "waiting" | "idle";
   since: number;
@@ -56,7 +56,7 @@ function parseSessions(out: string): Session[] | null {
     const project = typeof x.cwd === "string" ? path.win32.basename(x.cwd) : "";
     found.push({
       id: x.sessionId,
-      name: text(x.name, 40) || project || x.sessionId.slice(0, 8),
+      name: project.slice(0, 40) || "Claude Code",
       project,
       state: (typeof x.status === "string" && Object.hasOwn(STATES, x.status) && STATES[x.status]) || "idle",
       startedAt: typeof x.startedAt === "number" ? x.startedAt : undefined,
@@ -80,11 +80,9 @@ async function subagentsOf(sessions: Session[], now: number): Promise<Array<Omit
         let meta: Record<string, unknown>;
         try { meta = JSON.parse(await fsp.readFile(path.join(dir, file), "utf8")); } catch { continue; }
         if (!meta || meta.finished === true) continue;
-        const description = text(meta.description, 80);
         found.push({
           id: `${s.id}/${agent}`, kind: "subagent", parentId: s.id,
           name: text(meta.agentType, 40) || "subagent",
-          ...(description ? { description } : {}),
           project: s.project, state: "working", seen: written,
         });
       }
