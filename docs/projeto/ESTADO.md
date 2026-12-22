@@ -10,10 +10,16 @@ Atualizado em: 2026-12-22
 - Fork criado: `origin` é `brenofc-cmd/pixel-office` (público), `upstream` é o projeto original. Dependências instaladas.
 - Entrega 1, branch `entrega-1-abrir-o-dia`: 001 a 006 e 011. Provada com o Claude de verdade, pela API e pela tela (cerca de US$ 0,67).
 
-## Em andamento
+## Em andamento (2026-12-22, 15:30)
 
-- Entrega 1B, branch `entrega-1b-agentes-claude-code`: 007 e 008 feitas, 009 em andamento.
-- Em paralelo, em cópias (`git worktree list`): 012 na branch `entrega-2-sala-de-controle`, 013 em `tmp-013`, 020 em `tmp-020`.
+Cópias de trabalho: ver `git worktree list`. Trabalho sem commit nelas ainda espera o `dev-qa`.
+
+- Entrega 1B (pasta principal): 007, 008, 009 e 022 com commit. 010 reprovada uma vez (título da sessão vinha da conversa); correção feita,
+  prova sendo repetida.
+- Entrega 2: 013 com commit em `tmp-013`, já juntada à branch da entrega. 012 (cópia `e2`) reprovada uma vez, corrigida, em conferência.
+  015 (cópia `t015`) feita, espera a 014 para ser conferida; textos em `scratchpad/p015/keys.json`.
+- Entrega 3: 020 (cópia `t020`) reprovada uma vez, corrigida, em conferência.
+- Depois da 012: 014 e 017 em paralelo só se não tocarem os mesmos arquivos (as duas mexem em `locales/`).
 
 ## Próximo passo
 
