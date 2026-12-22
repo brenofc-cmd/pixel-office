@@ -30,7 +30,8 @@ function wireModal(id, closeId, onClose) {
   const m = $(id);
   const hide = () => { if (m.hidden) return; m.hidden = true; onClose?.(); };
   $(closeId).onclick = hide;
-  m.addEventListener("click", (ev) => { if (ev.target === m) hide(); });
+  // detail > 1: the second click of a double click lands on the backdrop when the first one made the card shrink
+  m.addEventListener("click", (ev) => { if (ev.target === m && ev.detail < 2) hide(); });
   document.addEventListener("keydown", (ev) => { if (ev.key === "Escape" && !m.hidden) hide(); });
   return { show: () => { m.hidden = false; }, hide, get open() { return !m.hidden; } };
 }
