@@ -31,8 +31,9 @@ Arquivo novo `src/server/claude-sessions.ts` que descobre quem está trabalhando
 
 1. Tipos: `Visitor { id; kind: "session"|"subagent"; parentId?; name; description?; project; state: "working"|"waiting"|"idle"; since: number }`
    e `Snapshot { list: Visitor[]; reason: null|"off"|"missing"|"failed"|"format" }`. `id` é o sessionId ou `sessionId/agent-xxx`.
-   `busy/waiting/idle` viram `working/waiting/idle`; outro valor vira `idle`. `since`: última troca de estado vista (na primeira vez,
-   `startedAt` ou a data do meta).
+   `busy/waiting/idle` viram `working/waiting/idle`; outro valor vira `idle`. `since`: última troca de estado vista. Na sessão, 0
+   ("desconhecido": a tela mostra só o estado) na primeira leitura e na primeira depois de uma falha, de ficar desligado ou sem tela;
+   sessão que surge depois usa `startedAt`. No subagente, na primeira vez, a data do meta.
    Mensagem `{type:"visitors", ...Snapshot}` e campo `visitors` no `init`. Global, não por escritório. Sem rota nova.
    Envia só se mudou. `setTimeout` encadeado de 3 s, só com cliente conectado; conexão dispara leitura já. Desligado: não lê nada,
    envia uma vez lista vazia com `"off"`. Chave `visitors` nas configurações, ligada por padrão, checkbox `data-key="visitors"`.
