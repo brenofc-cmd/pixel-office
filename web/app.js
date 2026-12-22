@@ -130,10 +130,12 @@ function handle(m) {
     for (const o of m.offices) { if (o.costs) state.offices.get(o.id).costs = o.costs; if (o.progress) state.offices.get(o.id).progress = o.progress; state.offices.get(o.id).layout = o.layout ?? null; }
     state.inited = true;
     showOffice(state.office, true);
+    office.visitors?.set(m.visitors?.list);
     const open = params.get("open");
     if (open && cur().employees.has(open) && !state.selected) { openChat(open); history.replaceState(null, "", `/?office=${encodeURIComponent(state.office)}`); }
     return;
   }
+  if (m.type === "visitors") { office.visitors?.set(m.list); return; }
   if (m.type === "offices") {
     PO.multiOffice = m.multiOffice;
     const seen = new Set();

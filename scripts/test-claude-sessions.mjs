@@ -38,7 +38,7 @@ const callCount = () => (fs.existsSync(calls) ? fs.readFileSync(calls, "utf8").s
 const noSecret = (v) => assert.ok(!JSON.stringify(v).includes(SECRET), "conversation text leaked");
 
 const started = Date.now() - 60 * 60_000;
-const session = (sessionId, status, extra = {}) => ({ sessionId, status, pid: 1, kind: "interactive", cwd: `C:\\Users\\x\\${sessionId}-dir`, name: `name ${sessionId}`, startedAt: started, waitingFor: SECRET, ...extra });
+const session = (sessionId, status, extra = {}) => ({ sessionId, status, pid: 1, kind: "interactive", cwd: `C:\\Users\\x\\${sessionId}-dir`, name: SECRET, description: SECRET, startedAt: started, waitingFor: SECRET, ...extra });
 const agent = (sessionId, id, meta, { age = 0, log = true, logAge = age } = {}) => {
   const dir = path.join(claudeDir, "projects", "C--x", sessionId, "subagents");
   fs.mkdirSync(dir, { recursive: true });
@@ -47,7 +47,7 @@ const agent = (sessionId, id, meta, { age = 0, log = true, logAge = age } = {}) 
     fs.writeFileSync(file, body);
     fs.utimesSync(file, at, at);
   };
-  write(`${id}.meta.json`, typeof meta === "string" ? meta : JSON.stringify({ agentType: "dev-x", description: "does x", prompt: SECRET, ...meta }), age);
+  write(`${id}.meta.json`, typeof meta === "string" ? meta : JSON.stringify({ agentType: "dev-x", description: SECRET, prompt: SECRET, ...meta }), age);
   if (log) write(`${id}.jsonl`, SECRET, logAge);
 };
 const tree = () => fs.readdirSync(claudeDir, { recursive: true }).sort().map((f) => {
@@ -58,15 +58,19 @@ const tree = () => fs.readdirSync(claudeDir, { recursive: true }).sort().map((f)
 // ---- no projects folder: sessions still show, no subagents ----
 const read = createVisitorReader();
 answers([session("busy1", "busy")]);
-assert.deepEqual(await read(), { reason: null, list: [{ id: "busy1", kind: "session", name: "name busy1", project: "busy1-dir", state: "working", since: started }] });
+const first = await read();
+noSecret(first);
+assert.deepEqual(first, { reason: null, list: [{ id: "busy1", kind: "session", name: "busy1-dir", project: "busy1-dir", state: "working", since: started }] });
 assert.equal(fs.readFileSync(calls, "utf8").trim(), "agents --json");
+answers([session("nodir", "idle", { cwd: undefined })]);
+assert.equal((await read()).list[0].name, "Claude Code"); // no folder: a neutral name
 
 // ---- states, active and finished subagents ----
 agent("busy1", "agent-live", {});
 agent("busy1", "agent-done", { finished: true });
 agent("busy1", "agent-stale", {}, { age: 11 * 60_000 });
 agent("busy1", "agent-before", {}, { age: 2 * 60 * 60_000 });
-agent("busy1", "agent-nolog", { description: "d".repeat(200), agentType: "t".repeat(90), finished: false }, { log: false });
+agent("busy1", "agent-nolog", { agentType: "t".repeat(90), finished: false }, { log: false });
 agent("busy1", "agent-oldmeta", {}, { age: 30 * 60_000, logAge: 0 });
 agent("busy1", "agent-broken", `{"prompt": "${SECRET}"`);
 agent("dead", "agent-orphan", {});
@@ -79,10 +83,9 @@ assert.deepEqual(snap.list.map((v) => [v.id, v.state]), [
   ["idle1", "idle"], ["odd1", "idle"], ["wait1", "waiting"],
 ]);
 const live = by("busy1/agent-live");
-assert.deepEqual({ ...live, since: 0 }, { id: "busy1/agent-live", kind: "subagent", parentId: "busy1", name: "dev-x", description: "does x", project: "busy1-dir", state: "working", since: 0 });
+assert.deepEqual({ ...live, since: 0 }, { id: "busy1/agent-live", kind: "subagent", parentId: "busy1", name: "dev-x", project: "busy1-dir", state: "working", since: 0 });
 assert.ok(Date.now() - live.since < 60_000);
 assert.equal(by("busy1/agent-nolog").name.length, 40);
-assert.equal(by("busy1/agent-nolog").description.length, 80);
 noSecret(snap);
 assert.ok(!JSON.stringify(snap).includes("Users"), "full path leaked");
 assert.deepEqual(tree(), before, "something was written in the Claude folder");
