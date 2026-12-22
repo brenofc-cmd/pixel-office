@@ -4,6 +4,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { pathToFileURL } from "node:url";
 
 const home = fs.mkdtempSync(path.join(os.tmpdir(), "po-retry-"));
 process.env.PIXEL_OFFICE_HOME = home;
@@ -33,12 +34,12 @@ fake("gemini",
   [{ type: "init", session_id: "gs-1" }, { type: "message", role: "assistant", content: "ok" }, { type: "result", status: "success", stats: { input_tokens: 1, output_tokens: 1 } }]);
 
 const dist = path.resolve(import.meta.dirname, "..", "dist", "server");
-const { isTransient } = await import(path.join(dist, "retry.js"));
-const { Employee } = await import(path.join(dist, "employee.js"));
-const { Store } = await import(path.join(dist, "store.js"));
-const { Board } = await import(path.join(dist, "board.js"));
-const { initRuntime } = await import(path.join(dist, "runtime.js"));
-const { Translator, loadLocale } = await import(path.join(dist, "i18n.js"));
+const { isTransient } = await import(pathToFileURL(path.join(dist, "retry.js")).href);
+const { Employee } = await import(pathToFileURL(path.join(dist, "employee.js")).href);
+const { Store } = await import(pathToFileURL(path.join(dist, "store.js")).href);
+const { Board } = await import(pathToFileURL(path.join(dist, "board.js")).href);
+const { initRuntime } = await import(pathToFileURL(path.join(dist, "runtime.js")).href);
+const { Translator, loadLocale } = await import(pathToFileURL(path.join(dist, "i18n.js")).href);
 initRuntime({ offices: [], taskSessions: true }, new Translator(loadLocale("en").data));
 
 // ---- classifier ----
@@ -80,6 +81,13 @@ async function run(engine, model, fails, expect) {
   const args = fs.readFileSync(path.join(home, engine + ".count.args"), "utf8").trim().split("\n");
   await e.dispose();
   expect({ retries, statuses, task: board.tasks[0], calls, args, history: e.history });
+}
+
+// the fake engines above are Unix scripts; Windows cannot run them by name (CI covers this part on Linux and macOS)
+if (process.platform === "win32") {
+  console.log("SKIPPED on Windows: retry of a Codex / Gemini task (needs Unix fake programs)");
+  fs.rmSync(home, { recursive: true, force: true });
+  process.exit(0);
 }
 
 for (const [engine, model, session] of [["codex", "gpt-5", "th-1"], ["gemini", "gemini-2.5-flash", "gs-1"]]) {

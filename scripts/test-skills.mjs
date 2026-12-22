@@ -6,11 +6,11 @@ import fs from "node:fs";
 import http from "node:http";
 import os from "node:os";
 import path from "node:path";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), "..");
-const S = await import(path.join(root, "dist/server/skills.js"));
-const A = await import(path.join(root, "dist/server/agents.js"));
+const S = await import(pathToFileURL(path.join(root, "dist/server/skills.js")).href);
+const A = await import(pathToFileURL(path.join(root, "dist/server/agents.js")).href);
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), "po-skills-"));
 S.initSkills(dir);
 

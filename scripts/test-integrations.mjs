@@ -8,7 +8,7 @@ import fs from "node:fs";
 import http from "node:http";
 import os from "node:os";
 import path from "node:path";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import express from "express";
 import { z } from "zod";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
@@ -17,7 +17,7 @@ import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), "..");
-const I = await import(path.join(root, "dist/server/integrations.js"));
+const I = await import(pathToFileURL(path.join(root, "dist/server/integrations.js")).href);
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), "po-integrations-"));
 I.initIntegrations(dir);
 

@@ -3,10 +3,10 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 
 const dist = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "dist", "server");
-const { Store } = await import(path.join(dist, "store.js"));
+const { Store } = await import(pathToFileURL(path.join(dist, "store.js")).href);
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), "po-archive-"));
 const store = new Store(dir);
 
