@@ -21,6 +21,8 @@ export interface Task {
   session?: string;   // the Claude session this task runs in, so a task sent back from review continues where it stopped
   objectiveId?: number; // the objective of the day it belongs to (objectives.ts)
   doneWhen?: string;   // how to tell it is finished, as approved with the plan
+  returns?: number;    // how many times the project manager sent it back (objectives.ts)
+  needsBoss?: true;    // the office gave up on it (objectives.ts): only the boss moves it, and moving it clears this
   kind?: "discovery"; // research only: looks, compares, proposes ideas; changes nothing in the project
 }
 
@@ -238,11 +240,13 @@ export class Board extends EventEmitter {
   }
 
   // Bookkeeping that is not a change of the task itself: no "updated" stamp.
-  markTask(id: number, patch: { autoStart?: string | null; session?: string | null }) {
+  markTask(id: number, patch: { autoStart?: string | null; session?: string | null; returns?: number; needsBoss?: true }) {
     const task = this.data.tasks.find((x) => x.id === id);
     if (!task) return;
     if (patch.autoStart !== undefined) { if (patch.autoStart) task.autoStart = patch.autoStart; else delete task.autoStart; }
     if (patch.session !== undefined) { if (patch.session) task.session = patch.session; else delete task.session; }
+    if (patch.returns !== undefined) task.returns = patch.returns;
+    if (patch.needsBoss) task.needsBoss = true;
     this.save();
   }
 
@@ -259,6 +263,7 @@ export class Board extends EventEmitter {
     if (patch.after) { const deps = [...new Set(patch.after)].filter((d) => d !== id && this.data.tasks.some((x) => x.id === d)); if (deps.length) task.after = deps; else delete task.after; }
     const edited = before !== JSON.stringify([task.title, task.detail, !!task.review, task.after ?? []]);
     if (task.status !== "todo") delete task.autoStart;
+    if (by === "user" && task.status !== prev) delete task.needsBoss;
     if (patch.note?.trim()) task.notes.push({ ts: Date.now(), by, text: patch.note.trim().slice(0, 2000) });
     task.updated = Date.now();
     this.save();

@@ -3,6 +3,7 @@ import { EventEmitter } from "node:events";
 import { isObject, readJsonSafe, writeJsonAtomicSync } from "./fsutil.js";
 import { dayKey } from "./ledger.js";
 import type { Board, Task } from "./board.js";
+import { t } from "./runtime.js";
 
 // The boss's objective of the day. The project manager answers it with a plan; the plan lives here, not on the board, until the
 // boss approves it, so nothing (not even an office that runs on its own) can start work nobody approved.
@@ -15,7 +16,27 @@ const NEXT: Record<ObjectiveStatus, readonly ObjectiveStatus[]> = {
   concluido: [],
   encerrado: [],
 };
-export const MIN_ITEMS = 2, MAX_ITEMS = 6;
+export const MIN_ITEMS = 2, MAX_ITEMS = 6, MAX_RETURNS = 2, MAX_REVIEW_CALLS = 2;
+
+// The project manager found a delivery wanting. The first time it goes back to its owner, approved to begin again; the second
+// time it stays "blocked" for the boss and nothing more is tried on it by itself.
+export function sendBack(board: Board, task: Task, by: string, note: string, blockedNote: string): "back" | "blocked" {
+  const returns = (task.returns ?? 0) + 1;
+  board.markTask(task.id, { returns });
+  if (returns >= MAX_RETURNS) {
+    board.markTask(task.id, { needsBoss: true });
+    board.updateTask(task.id, { status: "blocked", note: `${note}\n\n${blockedNote}` }, by);
+    return "blocked";
+  }
+  board.markTask(task.id, { autoStart: "user" }); // before the change: whoever hears of it finds it approved
+  board.updateTask(task.id, { status: "todo", note }, by);
+  return "back";
+}
+export const givenUp = (k: Task) => !!k.needsBoss;
+function leaveToBoss(board: Board, id: number, note: string, by: string) {
+  board.markTask(id, { needsBoss: true }); // before the change: whoever hears of it finds it waiting for the boss
+  board.updateTask(id, { status: "blocked", note }, by);
+}
 
 export interface PlanItem {
   title: string;
@@ -65,6 +86,9 @@ export function checkPlan(items: PlanItem[], owners: string[]): number[] {
 export class Objectives extends EventEmitter {
   private file: string;
   private data: { next: number; list: Objective[] };
+  // Both in memory, so a restart counts for nothing: the call now out for each delivery, and the calls that ended without a decision.
+  private asked = new Map<number, symbol>();
+  private undecided = new Map<number, number>();
 
   constructor(dataDir: string) {
     super();
@@ -134,7 +158,8 @@ export class Objectives extends EventEmitter {
     for (const n of order) {
       const it = o.plan[n - 1];
       const detail = `${it.detail}\n\n${doneLabel}: ${it.doneWhen}`.trim();
-      const k = board.addTask(it.owner, it.title, detail, createdBy, false, it.after.map((d) => ids.get(d)!), undefined, { objectiveId: o.id, doneWhen: it.doneWhen });
+      // closed only after the project manager (or the boss) has checked the result
+      const k = board.addTask(it.owner, it.title, detail, createdBy, true, it.after.map((d) => ids.get(d)!), undefined, { objectiveId: o.id, doneWhen: it.doneWhen });
       board.markTask(k.id, { autoStart: "user" });
       ids.set(n, k.id);
       tasks.push(k);
@@ -152,6 +177,49 @@ export class Objectives extends EventEmitter {
     }
   }
 
+  // Calls `ask` for each delivery of the running objective that waits for the project manager's check, one call at a time.
+  // `still` is for the moment the call is really delivered: a call dropped then (paused, cap, already decided, another manager)
+  // may be made again later. `over` is for when the call is finished with: after MAX_REVIEW_CALLS turns that ended with the
+  // delivery still undecided it is "blocked" for the boss, as after a second return (and `over` answers true).
+  review(board: Board, ceo: string, allowed: () => boolean, ask: (k: Task, still: (sameCeo?: boolean) => boolean, over: (delivered: boolean) => boolean) => void) {
+    const pending = (id: number) => {
+      const o = this.open, k = board.tasks.find((x) => x.id === id);
+      return o?.status === "em_andamento" && k?.objectiveId === o.id && k.status === "review" ? k : undefined;
+    };
+    const waits = (id: number) => { const k = pending(id); return k && k.owner !== ceo && allowed() ? k : undefined; };
+    for (const { id } of [...board.tasks]) {
+      const k = waits(id);
+      if (!k || this.asked.has(id)) continue;
+      const call = Symbol();
+      this.asked.set(id, call);
+      const current = () => this.asked.get(id) === call; // not one that a decision, or a resume, has overtaken
+      ask(k, (sameCeo = true) => {
+        const ok = sameCeo && !!waits(id);
+        if (!ok && current()) this.asked.delete(id);
+        return ok;
+      }, (delivered) => {
+        if (!current()) return false;
+        this.asked.delete(id);
+        if (!delivered || !pending(id)) return false;
+        const n = (this.undecided.get(id) ?? 0) + 1;
+        this.undecided.set(id, n);
+        if (n < MAX_REVIEW_CALLS) return false;
+        leaveToBoss(board, id, t("server.objective.noDecision", { id }), ceo);
+        return true;
+      });
+    }
+  }
+  // No project manager in the office: nobody will check these deliveries, so they wait for the boss. Returns them.
+  unchecked(board: Board): Task[] {
+    const o = this.open;
+    if (o?.status !== "em_andamento") return [];
+    const left = board.tasks.filter((k) => k.objectiveId === o.id && k.status === "review");
+    for (const k of left) leaveToBoss(board, k.id, t("server.objective.noCeo", { id: k.id }), "system");
+    return left;
+  }
+  // A task left review: its next delivery is a new one.
+  taskChanged(k: Task) { if (k.status !== "review") { this.asked.delete(k.id); this.undecided.delete(k.id); } }
+
   // The board changed: all tasks done = objective done; no task left at all = closed.
   settle(board: Board) {
     const o = this.open;
@@ -166,6 +234,8 @@ export class Objectives extends EventEmitter {
     const o = this.open;
     if (o?.status !== "pausado") throw new ObjectiveError("wrongStatus");
     for (const k of board.tasks) if (k.objectiveId === o.id && k.status === "todo") board.markTask(k.id, { autoStart: "user" });
+    this.asked.clear(); // a call that was lost while it stood still is made again
+    this.undecided.clear();
     this.move(o, "em_andamento");
   }
 

@@ -4,6 +4,9 @@
 //   fake:plan=<base64 JSON>  calls the office tool submit_plan        (build it with fakePlan(tasks))
 //   fake:done                calls update_task {status: "done"} on the task "#<id>" last named before the directive
 //   fake:wait                stays busy until interrupted
+//   fake:approve             the project manager's check: update_task {status: "done"} on that task
+//   fake:return              sends that task back (status "todo" with a note); fake:return-once approves it the second time
+//   fake:pass                answers without deciding anything
 // PIXEL_OFFICE_FAKE_LOG, if set, receives one JSON line per event: {pid, event: "start" | "message" | "tool" | "interrupt", ...}.
 import fs from "node:fs";
 import path from "node:path";
@@ -40,16 +43,19 @@ function main() {
     return text;
   }
 
+  const returned = new Set(); // tasks already sent back once by fake:return-once
   let spent = 0, stop; // stop: ends the turn that is waiting for an interrupt
   async function turn(text) {
     log("message", { text });
     emit({ type: "system", subtype: "init", model, cwd: process.cwd(), tools: [], mcp_servers: [], permissionMode: "default" });
-    const found = /fake:(plan=([A-Za-z0-9+/=]+)|done|wait)/.exec(text);
+    const found = /fake:(plan=([A-Za-z0-9+/=]+)|done|wait|approve|return-once|return|pass)/.exec(text);
     let answer = "ok (fake)", interrupted = false;
     if (found?.[2]) answer = await tool("submit_plan", { tasks: JSON.parse(Buffer.from(found[2], "base64").toString("utf8")) });
-    else if (found?.[1] === "done") {
+    else if (["done", "approve", "return", "return-once"].includes(found?.[1])) {
       const id = [...text.slice(0, found.index).matchAll(/#(\d+)/g)].at(-1)?.[1];
-      if (id) answer = await tool("update_task", { id: Number(id), status: "done", note: "done (fake)" });
+      const back = found[1] === "return" || (found[1] === "return-once" && !returned.has(id));
+      if (back) returned.add(id);
+      if (id) answer = await tool("update_task", { id: Number(id), status: back ? "todo" : "done", note: back ? "missing (fake)" : "done (fake)" });
     } else if (found?.[1] === "wait") {
       await new Promise((resolve) => { stop = resolve; });
       stop = undefined;

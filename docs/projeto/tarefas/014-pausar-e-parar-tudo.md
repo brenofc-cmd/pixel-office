@@ -29,3 +29,9 @@ Agente: dev-backend. Entrega 2. Depende de: 012 e 013.
 
 - Com o Claude simulado: pausar e parar durante tarefa, reunião, planejamento e revisão; reiniciar parado; retomar. Nada começa sozinho
 - Parar tudo encerra os turnos em até 5 s
+
+## Acréscimos vindos da 012
+
+- Tarefa que esperava o dono (`needsBoss`) e que ele devolve para `todo` recomeça sozinha, com o escritório em andamento, e zera `returns`
+- O funcionário mover a própria entrega de `review` para `doing`/`todo` não pode zerar o limite de duas chamadas ao CEO
+- Textos `ui.control.*` prontos em inglês, turco e português: `scratchpad/p015/keys.json`. Entram em `en` e `tr`; o português fica para a 020

@@ -8,7 +8,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), "..");
 const load = (f) => import(pathToFileURL(path.join(root, "dist/server", f)).href);
-const { Objectives, ObjectiveError, checkPlan } = await load("objectives.js");
+const { Objectives, ObjectiveError, checkPlan, givenUp } = await load("objectives.js");
 const { Board } = await load("board.js");
 const { initRuntime, t } = await load("runtime.js");
 const { Translator } = await load("i18n.js");
@@ -224,7 +224,7 @@ function office(dir = folder()) {
     list: () => [pm, ana, bia], board: () => o.board, launch: (k) => { started.push(k.id); return "started"; },
     planBlock: () => (o.objectives.planning ? t("server.objective.planFirst") : undefined),
     submitPlan: (items) => { o.objectives.submitPlan(items, ["ana", "bia"]); },
-    discoveryBlock: () => undefined, autoMoveBlock: () => undefined, countDiscovery() {}, capBlock: () => undefined,
+    inObjective: (k) => k.objectiveId === o.objectives.open?.id, discoveryBlock: () => undefined, autoMoveBlock: () => undefined, countDiscovery() {}, capBlock: () => undefined,
   };
   const use = (who, name, args) => officeToolDefs(who, colleagues).find((d) => d.name === name).handler(args, {});
   const fails = async (who, name, args, message) => { const r = await use(who, name, args); assert.equal(r.isError, true, name); if (message) assert.equal(r.content[0].text, message, name); };
@@ -255,6 +255,167 @@ function office(dir = folder()) {
   o.objectives.cancel(o.board);
   assert.equal((await use(pm, "start_task", { ids: [existing.id] })).isError, undefined);
   assert.deepEqual(started, [existing.id]);
+}
+
+// ---- 012: the project manager checks each delivery ----
+// The office with a project manager: queued calls stay in `calls` until "delivered", like sendWhenFree.
+function reviewed(dir) {
+  const o = office(dir);
+  o.calls = [];
+  o.review = () => o.objectives.review(o.board, "pm", () => !o.cap, (k, still, over) => o.calls.push({ title: k.title, still, over }));
+  o.board.on("status", (k) => { o.objectives.taskChanged(k); o.review(); });
+  o.deliver = (title) => { const k = o.task(title); o.board.updateTask(k.id, { status: "review", note: "did it" }, k.owner); };
+  o.called = () => o.calls.splice(0).filter((c) => c.still()).map((c) => c.title);
+  const emp = (id, manager = false) => ({ cfg: { id, name: id, role: "dev", manager }, status: "idle", note() {} });
+  const people = [emp("pm", true), emp("ana"), emp("bia"), emp("caio")];
+  const colleagues = { list: () => people, board: () => o.board, launch: () => "started", planBlock: () => undefined, capBlock: () => undefined, inObjective: (k) => k.objectiveId === o.objectives.open?.id };
+  o.use = async (who, name, args) => officeToolDefs(people.find((e) => e.cfg.id === who), colleagues).find((d) => d.name === name).handler(args, {});
+  o.update = (who, title, status, note) => o.use(who, "update_task", { id: o.task(title).id, status, note });
+  return o;
+}
+{
+  const o = reviewed().planned([item("A", "ana"), item("B", "bia", [1])]);
+  o.approve();
+  assert.ok(o.board.tasks.every((k) => k.review), "tasks of a plan are born to be reviewed");
+  await o.update("ana", "A", "done", "did it");
+  assert.equal(o.task("A").status, "review");
+  await o.update("ana", "A", "done");
+  assert.equal(o.task("A").status, "review", "nobody approves their own");
+  assert.equal((await o.update("bia", "A", "done")).isError, true, "nor a colleague's");
+  assert.deepEqual(o.launched, ["A"], "what depends on it waits");
+  o.review();
+  assert.deepEqual(o.called(), ["A"], "one call per delivery");
+  o.review();
+  assert.deepEqual(o.called(), []);
+  await o.update("pm", "A", "done", "checked");
+  assert.deepEqual([o.task("A").status, o.launched], ["done", ["A", "B"]]);
+}
+{
+  const o = reviewed().planned([item("A", "ana"), item("B", "bia", [1])]);
+  o.approve();
+  o.deliver("A");
+  assert.deepEqual(o.called(), ["A"]);
+  assert.equal((await o.update("pm", "A", "todo")).isError, true, "sending back needs a note");
+  assert.equal((await o.use("pm", "start_task", { ids: [o.task("A").id] })).content[0].text, t("server.objective.waitsBoss", { id: o.task("A").id }));
+  await o.update("pm", "A", "doing", "the test is missing");
+  assert.equal(o.task("A").returns, 1);
+  assert.deepEqual(o.launched, ["A", "A"], "it goes back to its owner");
+  o.deliver("A");
+  assert.deepEqual(o.called(), ["A"], "the new delivery is checked again");
+  await o.update("pm", "A", "todo", "still missing");
+  assert.deepEqual([o.task("A").status, o.task("A").returns, o.task("A").needsBoss], ["blocked", 2, true]);
+  assert.ok(givenUp(o.task("A")) && o.task("A").notes.at(-1).text.includes(t("server.objective.returnedTwice", { id: o.task("A").id })));
+  assert.equal((await o.update("pm", "A", "done")).isError, true);
+  assert.equal((await o.update("ana", "A", "doing")).isError, true);
+  assert.equal((await o.use("pm", "start_task", { ids: [o.task("A").id] })).content[0].text, t("server.objective.waitsBoss", { id: o.task("A").id }));
+  o.run();
+  o.review();
+  assert.deepEqual([o.launched, o.called()], [["A", "A"], []], "nothing more is tried by itself");
+  assert.equal(o.objectives.open.status, "em_andamento", "the objective is not concluded");
+}
+{
+  const o = reviewed().planned([item("A", "ana"), item("B", "bia")]);
+  o.approve();
+  o.cap = true;
+  o.deliver("A");
+  assert.deepEqual(o.called(), [], "past the cap the manager is not called");
+  o.cap = false;
+  o.review();
+  o.cap = true;
+  assert.deepEqual(o.called(), [], "a queued call is dropped when the cap is reached meanwhile");
+  o.cap = false;
+  o.review();
+  o.deliver("B");
+  o.review();
+  assert.deepEqual(o.called(), ["A", "B"], "several deliveries, one call each");
+
+  // a restart pauses the objective; the delivery is kept and checked after the boss resumes
+  const r = reviewed(o.dir);
+  r.objectives.pauseAtStart(r.board, "restarted");
+  r.review();
+  assert.deepEqual([r.task("A").status, r.called()], ["review", []]);
+  r.objectives.resume(r.board);
+  r.review();
+  assert.deepEqual(r.called(), ["A", "B"]);
+  r.done("A");
+  assert.equal(r.objectives.open.status, "em_andamento");
+  r.done("B");
+  assert.equal(r.objectives.current().status, "concluido");
+}
+{ // outside an objective nothing changes: no call, and the manager sends back as before
+  const o = reviewed();
+  const k = o.board.addTask("ana", "old", "d", "user", true);
+  o.board.updateTask(k.id, { status: "review" }, "ana");
+  o.review();
+  assert.deepEqual(o.called(), []);
+  await o.update("pm", "old", "todo", "again");
+  assert.deepEqual([o.task("old").status, o.task("old").returns, o.task("old").autoStart], ["todo", undefined, undefined]);
+}
+
+// ---- 012: a call that ends without a decision is made once more, never a third time ----
+{
+  const o = reviewed().planned([item("A", "ana"), item("B", "bia", [1])]);
+  o.approve();
+  o.deliver("A");
+  const turn = (delivered = true) => { const [c, ...rest] = o.calls.splice(0); assert.deepEqual([c?.title, rest.length, c.still()], ["A", 0, true]); const gaveUp = c.over(delivered); o.review(); return gaveUp; };
+  assert.equal(turn(false), false, "thrown away while waiting: not a try");
+  o.calls[0].still(false); // another project manager by the time it would be delivered
+  o.calls.length = 0;
+  o.review();
+  assert.equal(turn(), false);
+  const second = o.calls[0];
+  assert.equal(turn(), true);
+  assert.deepEqual([o.task("A").status, givenUp(o.task("A")), o.task("A").notes.at(-1).text], ["blocked", true, t("server.objective.noDecision", { id: o.task("A").id })]);
+  assert.deepEqual([o.calls, second.over(true), o.launched], [[], false, ["A"]], "no third call; what depends on it waits");
+  for (const who of ["pm", "ana"]) assert.equal((await o.update(who, "A", "done")).isError, true, who);
+  assert.equal(o.task("A").returns, undefined, "nothing was sent back");
+  o.board.updateTask(o.task("A").id, { status: "done" }, "user"); // the boss approves
+  assert.deepEqual([o.launched, o.task("A").needsBoss], [["A", "B"], undefined]);
+
+  // sent back by the boss, the next delivery gets its own two calls; a restart starts the count again
+  const p = reviewed().planned([item("A", "ana"), item("B", "bia")]);
+  p.approve();
+  p.deliver("A");
+  p.calls.pop().over(true);
+  p.board.updateTask(p.task("A").id, { status: "todo" }, "user");
+  p.deliver("A");
+  assert.equal(p.calls.pop().over(true), false);
+  const r = reviewed(p.dir);
+  r.objectives.pauseAtStart(r.board, "restarted");
+  r.objectives.resume(r.board);
+  r.review();
+  assert.equal(r.calls.pop().over(true), false);
+  assert.equal(r.task("A").status, "review");
+}
+
+// ---- 012: an office left without a project manager hands its deliveries to the boss ----
+{
+  const o = reviewed().planned([item("A", "ana"), item("B", "bia", [1])]);
+  o.approve();
+  o.deliver("A");
+  o.objectives.pauseAtStart(o.board, "restarted");
+  assert.deepEqual(o.objectives.unchecked(o.board), [], "not while paused");
+  o.objectives.resume(o.board);
+  assert.deepEqual(o.objectives.unchecked(o.board).map((k) => k.title), ["A"]);
+  assert.deepEqual([o.task("A").status, o.task("A").needsBoss, o.task("A").returns, o.task("A").notes.at(-1).text], ["blocked", true, undefined, t("server.objective.noCeo", { id: o.task("A").id })]);
+  assert.deepEqual(o.objectives.unchecked(o.board), []);
+}
+
+// ---- 012: the employee says when an office call is finished with, however its turn ends ----
+{
+  const { Employee } = await load("employee.js");
+  const { Store } = await load("store.js");
+  const pm = new Employee({ id: "pm", officeId: "o", name: "Pat", role: "pm", cwd: base, manager: true }, new Store(folder()));
+  const ended = [];
+  pm.dispatch = () => { pm.status = "working"; }; // no engine: the turn is closed by hand
+  const call = (text) => pm.sendWhenFree(text, undefined, (delivered) => ended.push([text, delivered]));
+  call("one");
+  call("two"); // waits for the turn that runs
+  assert.deepEqual(ended, []);
+  pm.closeTurn("");
+  assert.deepEqual(ended.splice(0), [["one", true]]);
+  await pm.dispose();
+  assert.deepEqual(ended, [["two", false]]);
 }
 
 fs.rmSync(base, { recursive: true, force: true });

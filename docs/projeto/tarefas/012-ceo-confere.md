@@ -27,3 +27,21 @@ Agente: dev-backend. Depende de: 008. Entrega 2.
 ## Como testar
 
 As quatro verificações do `CLAUDE.md`. Com o Claude de verdade, só na prova final da Entrega 2.
+
+## Correção depois da 1ª reprovação (2026-12-22)
+
+Defeito: se o turno do CEO acaba sem decidir, dá erro, é zerado (`reset`) ou o CEO é trocado, a entrega fica em `review` para sempre e
+ninguém é avisado.
+
+- Turno do CEO encerrado, de qualquer jeito, com a entrega ainda em `review`: chamar no máximo mais uma vez
+- Sem decisão de novo: a tarefa vira `blocked` esperando o dono (`needsBoss`), com nota explicando, do mesmo modo que na segunda devolução.
+  O dono pode aprovar ou devolver. CEO e funcionário não mexem mais nela
+- Escritório pausado, teto atingido ou servidor reiniciado não contam como tentativa
+- Nunca laço: no máximo duas chamadas ao CEO por entrega, com teste
+
+## Contrato
+
+Campos novos da tarefa (em `GET /board` e no WebSocket):
+
+- `returns?: number`: quantas vezes o CEO devolveu (só devoluções reais)
+- `needsBoss?: true`: o escritório desistiu dela (segunda devolução, CEO sem decisão ou escritório sem CEO); fica `blocked`. Some quando o dono muda o estado

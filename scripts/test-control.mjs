@@ -70,7 +70,8 @@ try {
   const board = () => call("GET", `${api}/board`);
 
   // ---- objective → plan → approval ----
-  const item = (title, owner, after, directive) => ({ title, detail: `${title}: ${directive}`, owner: owner.name, done_when: `${title} is there`, after });
+  // the owner reads the detail first, the project manager's check reads "done when" first: one directive for each
+  const item = (title, owner, after, directive, check = "fake:approve") => ({ title, detail: `${title}: ${directive}`, owner: owner.name, done_when: `${title} is there: ${check}`, after });
   const plan = [item("First", ana, [], "fake:done"), item("Second", bia, [1], "fake:done"), item("Long", ana, [2], "fake:wait")];
   await call("POST", `${api}/objective`, { title: "Ship it", doneWhen: fakePlan(plan) });
   const planned = await until(async () => { const o = (await board()).objective; return o?.status === "aguardando_aprovacao" && o; }, "no plan");
@@ -84,7 +85,8 @@ try {
   let now = await tasks();
   assert.deepEqual([now.First.status, now.Second.status, now.Long.status], ["done", "done", "doing"]);
   const done = log().filter((e) => e.event === "tool" && e.name === "update_task");
-  assert.deepEqual(done.map((e) => [e.args.id, e.ok]), [[now.First.id, true], [now.Second.id, true]]);
+  // each delivery is followed by the project manager's approval, and only then does the next one begin
+  assert.deepEqual(done.map((e) => [e.args.id, e.ok]), [now.First.id, now.First.id, now.Second.id, now.Second.id].map((id) => [id, true]));
 
   // ---- Stop: the turn ends and the task goes back to "todo" ----
   send({ type: "interrupt", id: ana.id });
@@ -103,6 +105,39 @@ try {
   assert.equal(seen.meeting.meeting.summary, "ok (fake)");
   const reads = () => seen.visitors?.list.map((v) => v.id).join();
   await until(() => reads() === "outside", `only the outside session is a visitor, got: ${reads()}`);
+
+  // ---- the project manager's check: approves, sends back, gives up ----
+  const run = async (title, items) => {
+    if (["rascunho", "aguardando_aprovacao", "em_andamento", "pausado"].includes((await board()).objective?.status)) await call("POST", `${api}/objective/cancel`);
+    await call("POST", `${api}/objective`, { title, doneWhen: fakePlan(items) });
+    await until(async () => (await board()).objective?.status === "aguardando_aprovacao", `no plan: ${title}`);
+    await call("POST", `${api}/objective/approve`);
+  };
+  const checks = (k) => log().filter((e) => e.event === "message" && e.text.includes(`#${k.id} "${k.title}" was delivered`)).length;
+  const begun = (k) => log().filter((e) => e.event === "message" && e.text.includes(`Task #${k.id}: ${k.title}`)).length;
+  const becomes = (title, status) => until(async () => (await tasks())[title]?.status === status, `${title} is not ${status}`);
+
+  await run("Check", [item("Redo", ana, [], "fake:done", "fake:return-once"), item("Twice", bia, [1], "fake:done", "fake:return"), item("Held", ana, [2], "fake:done")]);
+  await becomes("Twice", "blocked");
+  now = await tasks();
+  assert.deepEqual([now.Redo.status, now.Redo.returns, checks(now.Redo), begun(now.Redo)], ["done", 1, 2, 2], "sent back once, redone, approved");
+  assert.deepEqual([now.Twice.returns, now.Twice.needsBoss, checks(now.Twice), begun(now.Twice)], [2, true, 2, 2], "sent back twice: the boss's");
+  assert.deepEqual([now.Held.status, begun(now.Held)], ["todo", 0]);
+  await call("PUT", `${api}/board/tasks/${now.Twice.id}`, { status: "done" });
+  await becomes("Held", "done");
+  assert.equal((await tasks()).Twice.needsBoss, undefined, "the boss moved it");
+
+  await run("Silent", [item("Silent", ana, [], "fake:done", "fake:pass"), item("After", bia, [1], "fake:done")]);
+  await becomes("Silent", "blocked");
+  await sleep(1000); // room for a third call, which must not come
+  now = await tasks();
+  assert.deepEqual([now.Silent.needsBoss, now.Silent.returns, checks(now.Silent), now.After.status], [true, undefined, 2, "todo"]);
+
+  await run("Orphan", [item("Orphan", ana, [], "fake:done", "fake:wait"), item("Never", bia, [1], "fake:done")]);
+  await until(async () => checks((await tasks()).Orphan ?? {}) === 1, "the delivery was not handed to the project manager");
+  await call("PUT", `${api}/employees/${pm.id}`, { manager: false });
+  await becomes("Orphan", "blocked");
+  assert.equal((await tasks()).Orphan.needsBoss, true, "no project manager: the boss's");
 
   // ---- nothing is left behind ----
   ws.close();

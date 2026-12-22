@@ -6,7 +6,7 @@ import { slug } from "./agents.js";
 import fs from "node:fs";
 import { writeFileAtomicSync } from "./fsutil.js";
 import { t } from "./runtime.js";
-import { ObjectiveError, type PlanItem } from "./objectives.js";
+import { givenUp, ObjectiveError, sendBack, type PlanItem } from "./objectives.js";
 
 export interface Colleagues {
   list(): Employee[];
@@ -19,6 +19,7 @@ export interface Colleagues {
   countDiscovery(): void;
   planBlock(): string | undefined; // an objective is being planned or waits for the boss: the manager puts nothing in motion
   submitPlan(items: PlanItem[]): void; // throws ObjectiveError
+  inObjective(k: Task): boolean; // part of the open objective: its deliveries are checked by the manager, its restarts are the office's
   capBlock(): string | undefined; // past the office's daily cap: nothing is started by anyone but the boss
   gatewayUrl(self: Employee, id: string): string; // where an employee's session reaches an integration (the gateway adds the credentials)
   mcpUrl(self: Employee): string; // where an engine that is a separate program reaches this employee's office tools
@@ -270,6 +271,15 @@ export function officeToolDefs(self: Employee, colleagues: Colleagues) {
         const k = board().tasks.find((x) => x.id === id);
         if (!k) return text(t("server.board.noSuchTask", { id }), true);
         if (k.owner !== self.cfg.id && !self.cfg.manager) return text(t("server.board.notYours", { id }), true);
+        if (status && givenUp(k)) return text(t("server.objective.waitsBoss", { id }), true);
+        // the manager does not accept a delivery: the office takes it back to its owner (objectives.ts)
+        if (self.cfg.manager && k.owner !== self.cfg.id && k.status === "review" && (status === "todo" || status === "doing") && k.objectiveId !== undefined && colleagues.inObjective(k)) {
+          if (!note?.trim()) return text(t("server.objective.returnNote", { id }), true);
+          const blocked = t("server.objective.returnedTwice", { id });
+          if (sendBack(board(), k, self.cfg.id, note, blocked) === "back") return text(t("server.objective.sentBack", { id }));
+          self.note(blocked);
+          return text(blocked);
+        }
         // a task that needs review is closed by the boss or the project manager, not by its owner
         const gated = status === "done" && k.review && !(self.cfg.manager && k.owner !== self.cfg.id);
         const next = (gated ? "review" : status) as Task["status"] | undefined;
@@ -310,6 +320,7 @@ export function officeToolDefs(self: Employee, colleagues: Colleagues) {
           const target = k && colleagues.list().find((e) => e.cfg.id === k.owner);
           if (!k) { out.push(t("server.board.noSuchTask", { id })); continue; }
           if (!target || target === self || k.status === "done") { out.push(t("server.board.noOwner", { id })); continue; }
+          if (givenUp(k) || (k.status === "review" && k.objectiveId !== undefined && colleagues.inObjective(k))) { out.push(t("server.objective.waitsBoss", { id })); continue; }
           self.note(t("server.board.startedNote", { id, name: target.cfg.name, title: k.title }));
           out.push(started(k, target));
         }

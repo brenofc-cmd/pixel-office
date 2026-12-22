@@ -241,7 +241,7 @@ export class Employee extends EventEmitter {
   private refreshPrev?: number; // lastRefresh before this refresh: put back when the boss cancels it, so it runs again later
   private bossQueue: QueuedBoss[] = []; // boss messages held until the running turn ends (never dropped into the middle of a turn)
   private held: Array<{ from: Employee; text: string; resolve?: (reply: string) => void }> = []; // colleague messages waiting for the running turn to end
-  private autoQueue: Array<{ text: string; still?: () => boolean }> = []; // office messages (e.g. "discovery round") that wait for a free moment instead of cutting into a turn
+  private autoQueue: Array<{ text: string; still?: () => boolean; over?: (delivered: boolean) => void }> = []; // office messages (e.g. "discovery round") that wait for a free moment instead of cutting into a turn
   private digest: string[] = []; // board news for the project manager, handed over with the next message instead of costing a turn each
   private pendingRestart = false;       // new settings wait for the end of the running turn
   private pendingEngineSwitch = false;
@@ -568,18 +568,28 @@ export class Employee extends EventEmitter {
     }
     if (this.taskId === undefined && this.autoQueue.length) {
       const due = this.autoQueue.splice(0).filter((m) => !m.still || m.still());
-      if (due.length) { this.send(due.map((m) => m.text).join("\n\n"), true); return; }
+      if (due.length) {
+        const overs = due.flatMap((m) => m.over ?? []);
+        if (overs.length) this.once("turn", () => { for (const over of overs) over(true); });
+        this.send(due.map((m) => m.text).join("\n\n"), true);
+        return;
+      }
     }
     this.deliverHeld();
   }
 
   // A message from the office itself. Never dropped into a running turn: it waits until this employee is free.
   // `still` is asked again at the moment of delivery: a call that was overtaken by events is dropped instead of costing a turn.
-  sendWhenFree(text: string, still?: () => boolean) {
+  // `over` is told once when the call is finished with: the turn that carried it ended, however it ended (true), or it was
+  // thrown away still waiting, by a reset or a removal (false).
+  sendWhenFree(text: string, still?: () => boolean, over?: (delivered: boolean) => void) {
     this.autoQueue = this.autoQueue.filter((m) => !m.still || m.still()); // a call overtaken by events must not swallow a new one with the same words
-    if (!this.autoQueue.some((m) => m.text === text)) this.autoQueue.push({ text, still }); // the same call twice is one call
+    const same = this.autoQueue.find((m) => m.text === text); // the same call twice is one call
+    if (same) Object.assign(same, { still, over }); else this.autoQueue.push({ text, still, over });
     if (!this.busy && !this.sick && !this.inMeeting && this.taskId === undefined && !this.side) this.afterTurn();
   }
+
+  private dropCalls() { for (const m of this.autoQueue.splice(0)) m.over?.(false); }
 
   // Board news for the project manager. It rides along with the next message; `wake` starts a turn for it when the manager is free.
   addDigest(line: string) {
@@ -795,7 +805,7 @@ export class Employee extends EventEmitter {
     this.taskQueue = [];
     this.taskTalk = [];
     this.taskTalkFor = undefined;
-    this.autoQueue = [];
+    this.dropCalls();
     this.digest = [];
     this.preamble = "";
     this.recapNext = undefined;
@@ -850,6 +860,7 @@ export class Employee extends EventEmitter {
     this.dropRetry();
     await this.interrupt({ task: "keep", resume: false });
     this.stopQuery(true);
+    this.dropCalls();
   }
 
   reply(requestId: string, decision: ReplyDecision) {

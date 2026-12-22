@@ -30,7 +30,7 @@ import { OfficeLayout } from "./layout.js";
 import { RunLog, sessionTranscript, type RunStatus } from "./runs.js";
 import { getQuota, onQuota } from "./quota.js";
 import { watchVisitors } from "./claude-sessions.js";
-import { Objectives, ObjectiveError, type Objective, type PlanItem } from "./objectives.js";
+import { Objectives, ObjectiveError, type Objective, type PlanItem, givenUp } from "./objectives.js";
 import type { Spend } from "./employee.js";
 
 const R = rootFromEnv();
@@ -104,6 +104,7 @@ interface OfficeRt {
   events: EventLog;  // events.jsonl: the activity feed
   runs: RunLog;      // runs.jsonl: one line per finished task run
   openRuns: Map<number, OpenRun>;
+  appointing?: boolean; // the project manager is being swapped right now
   progress: Progress; // progress.json: XP per employee, office unlocks, daily badge
   layout: OfficeLayout; // layout.json: where the furniture stands (null = the classic layout)
 }
@@ -217,6 +218,7 @@ const colleaguesOf = (o: OfficeRt) => ({
   planBlock: () => (o.objectives.planning ? t("server.objective.planFirst") : undefined),
   submitPlan: (items: PlanItem[]) => { logObjective(o, o.objectives.submitPlan(items, workersOf(o)), managerOf(o)?.cfg.id); },
   capBlock: () => (capReached(o) ? capText(o) : undefined),
+  inObjective: (k: Task) => inObjective(o, k),
   discoveryBlock: () => {
     if (capReached(o)) return capText(o);
     const c = cycleOf(o);
@@ -323,6 +325,26 @@ function runObjective(o: OfficeRt) {
     // (an employee whose last session ended in "error" is free too; boss messages still waiting go first)
     return !!e && !e.busy && !e.sick && !e.inMeeting && !e.queue.length && !o.board.tasks.some((x) => x.owner === k.owner && x.status === "doing") && !capReached(o);
   }, (k) => launch(o, k));
+  askForReview(o);
+}
+// A delivery of the objective is checked as soon as the project manager is free, in every work mode: what depends on it waits.
+function askForReview(o: OfficeRt) {
+  const pm = managerOf(o);
+  if (!pm) {
+    if (o.appointing) return; // between two project managers
+    for (const k of o.objectives.unchecked(o.board)) o.employees.get(k.owner)?.note(t("server.objective.noCeo", { id: k.id }));
+    return;
+  }
+  o.objectives.review(o.board, pm.cfg.id, () => !capReached(o), (k, still, over) => {
+    wokeManager(o, t("server.events.wake.review"));
+    pm.sendWhenFree(t("server.objective.review", { id: k.id, title: k.title, name: o.employees.get(k.owner)?.cfg.name ?? k.owner,
+      doneWhen: k.doneWhen ?? "-", detail: k.detail || "-", note: k.notes[k.notes.length - 1]?.text || "-" }),
+    () => still(managerOf(o) === pm), (delivered) => {
+      if (stopping) return; // cut short by the office closing: it does not count
+      if (over(delivered)) pm.note(t("server.objective.noDecision", { id: k.id }));
+      else setImmediate(safe("objective review again", () => runObjective(o)));
+    });
+  });
 }
 function askForPlan(o: OfficeRt, x: Objective) {
   const pm = managerOf(o);
@@ -335,6 +357,8 @@ function askForPlan(o: OfficeRt, x: Objective) {
   () => o.objectives.open === x && x.status === "rascunho");
 }
 
+const inObjective = (o: OfficeRt, k: Task) => k.objectiveId !== undefined && k.objectiveId === o.objectives.open?.id;
+
 // What follows from a task changing state, without any model having to tell another one about it.
 function onTaskStatus(o: OfficeRt, k: Task, by: string) {
   const owner = o.employees.get(k.owner);
@@ -345,11 +369,13 @@ function onTaskStatus(o: OfficeRt, k: Task, by: string) {
     if (w.objectiveId === undefined && w.status === "todo" && w.autoStart && w.after?.includes(k.id) && !o.board.waitingOn(w).length && (w.autoStart === "user" || !capReached(o))) launch(o, w, o.employees.get(w.autoStart));
   }
   if (k.objectiveId !== undefined) {
+    o.objectives.taskChanged(k);
     o.objectives.settle(o.board);
     setImmediate(safe("objective next task", () => runObjective(o))); // not inside this event: its other listeners still log the task that just ended
   }
   const pm = managerOf(o);
   if (!pm || !owner || pm === owner || (by !== k.owner && by !== "system") || !["done", "review", "blocked"].includes(k.status)) return;
+  if (k.status === "review" && inObjective(o, k)) return; // askForReview calls the manager with all it needs
   const note = k.notes[k.notes.length - 1]?.text.replace(/\s+/g, " ").slice(0, 400) ?? "";
   pm.addDigest(t("server.board.digestLine", { id: k.id, title: k.title, name: owner.cfg.name, status: k.status, note: note || "-" }));
   nudgeManager(o);
@@ -365,7 +391,8 @@ function managerNeeded(o: OfficeRt): boolean {
   if (capReached(o)) return false; // past the daily cap the office starts nothing by itself
   const open = o.board.tasks.filter((x) => x.status !== "done");
   const running = open.some((x) => taskRunning(o, x)); // approved and queued is as good as running; a "doing" nobody works on is not
-  const waiting = open.some((x) => x.status === "review" || x.status === "blocked");
+  // (an objective's deliveries have their own call, and a task sent back twice waits for the boss alone)
+  const waiting = open.some((x) => (x.status === "review" || x.status === "blocked") && !(inObjective(o, x) && (x.status === "review" || givenUp(x))));
   // a task of an objective is never the manager's to start: the office runs it, and a paused or dropped objective stays still
   const unstarted = open.some((x) => x.status === "todo" && x.objectiveId === undefined && !x.autoStart && x.owner !== pm.cfg.id && !o.board.waitingOn(x).length);
   return mode === "auto" ? waiting || unstarted || (!running && pm.hasNews) : !running && (waiting || pm.hasNews);
@@ -1390,9 +1417,13 @@ r.put("/employees/:id", async (req: OReq, res) => {
   }
   if (b.manager !== undefined) cfg.manager = !!b.manager;
   // one project manager per office: appointing a new one relieves the previous
-  if (cfg.manager && !e.cfg.manager) for (const other of o.employees.values()) if (other !== e && other.cfg.manager) { const oc = { ...other.cfg, manager: false }; writeAgentFile(oc); await other.applyConfig(oc); }
-  writeAgentFile(cfg);
-  await e.applyConfig(cfg);
+  o.appointing = true;
+  try {
+    if (cfg.manager && !e.cfg.manager) for (const other of o.employees.values()) if (other !== e && other.cfg.manager) { const oc = { ...other.cfg, manager: false }; writeAgentFile(oc); await other.applyConfig(oc); }
+    writeAgentFile(cfg);
+    await e.applyConfig(cfg);
+  } finally { o.appointing = false; }
+  runObjective(o); // a delivery may have a new checker, or none at all
   syncAgents(o);
   broadcast({ type: "roster", office: o.def.id, employees: roster(o) });
   res.json(publicInfo(e));
@@ -1412,6 +1443,7 @@ r.delete("/employees/:id", async (req: OReq, res) => {
   o.employees.delete(e.cfg.id);
   o.store.setSession(e.cfg.id, undefined);
   o.store.deleteHistory(e.cfg.id);
+  runObjective(o); // the one who left may have been the project manager
   const archived = e.cfg.dir ? archiveEmployeeDir(e.cfg.dir) : null;
   syncAgents(o);
   broadcast({ type: "roster", office: o.def.id, employees: roster(o) });
