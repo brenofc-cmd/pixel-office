@@ -1,14 +1,15 @@
 // Open the day (🎯 in the top bar): hand the objective to the project manager, approve the plan once, follow it, resume or end.
-// Everything shown comes from the server (board.objective and board.tasks); only what is being typed lives here.
+// The same screen is the control room: what waits for the boss, pause / stop all / resume, spend and quota, who does what.
+// Everything shown comes from the server; only what is being typed lives here.
 const objectiveUI = (() => {
-  const modal = wireModal("objectiveModal", "objectiveClose", () => { const u = ui.get(state.office); if (u) { u.sure = false; u.error = ""; } });
+  const modal = wireModal("objectiveModal", "objectiveClose", () => { const u = ui.get(state.office); if (u) { u.sure = u.sureStop = false; u.error = ""; } });
   const body = $("objectiveBody");
   const ui = new Map(); // office id → drafts and what is open on screen
   let shown = "";
 
   function local(id = state.office) {
     let u = ui.get(id);
-    if (!u) { u = { title: "", doneWhen: "", feedback: "", adjust: false, sure: false, fresh: false, busy: false, error: "", key: "" }; ui.set(id, u); }
+    if (!u) { u = { title: "", doneWhen: "", feedback: "", adjust: false, sure: false, sureStop: false, fresh: false, busy: false, error: "", key: "" }; ui.set(id, u); }
     return u;
   }
   // a new objective or a new status: whatever was open or failed belongs to the old one
@@ -24,10 +25,15 @@ const objectiveUI = (() => {
   const esc = (key, vars) => escapeHtml(t(key, vars));
   const stopped = (x) => x?.status === "rascunho" && ["idle", "error"].includes(manager()?.status);
 
+  const halted = () => cur()?.board?.halt; // "pause" | "stop" | undefined
+  const tasksNow = () => cur()?.board?.tasks || [];
+  // a task of the open objective in review is the project manager's to check, not the boss's
+  const managerChecks = (k) => { const x = cur()?.board?.objective; return !!x && k.objectiveId === x.id && ["em_andamento", "pausado"].includes(x.status) && !!manager(); };
+
   function renderButton() {
     const x = cur()?.board?.objective, badge = $("objectiveBadge"), btn = $("btnObjective");
     const approve = x?.status === "aguardando_aprovacao";
-    badge.hidden = !(approve || x?.status === "pausado" || stopped(x));
+    badge.hidden = !(approve || halted() || x?.status === "pausado" || stopped(x));
     btn.classList.toggle("attention", approve);
     btn.title = x ? `${t("ui.objective.tip")}\n${t(`ui.objective.st.${x.status}`)}` : t("ui.objective.tip");
   }
@@ -39,14 +45,78 @@ const objectiveUI = (() => {
   const notice = (icon, text, hint = "") => `<div class="obj-notice"><div class="obj-ico">${icon}</div><div>${escapeHtml(text)}</div>${hint ? `<small class="muted">${escapeHtml(hint)}</small>` : ""}</div>`;
   const head = (x) => `<div class="obj-head"><span class="obj-st obj-st-${escapeHtml(x.status)}">${esc(`ui.objective.st.${x.status}`)}</span><h3>${escapeHtml(x.title)}</h3>${doneLine(x.doneWhen)}</div>`;
 
+  // ---------- control room ----------
+  // What waits for the boss, first on the screen. Same source as the inbox, without ideas and the manager's own checks.
+  function waiting(x) {
+    const rows = [];
+    const row = (icon, text, detail, label, act, id = "") => rows.push(`<li><button type="button" class="ctl-wait" data-act="${act}" data-id="${escapeHtml(String(id))}"><i>${icon}</i><span class="ctl-text"><b>${escapeHtml(text)}</b>${detail ? `<small>${escapeHtml(detail)}</small>` : ""}</span><span class="ctl-go">${escapeHtml(label)}</span></button></li>`);
+    const chat = t("ui.control.go.chat"), task = t("ui.control.go.task");
+    if (x?.status === "aguardando_aprovacao") row("📝", t("ui.control.wait.plan"), x.title, t("ui.control.go.plan"), "plan");
+    if (stopped(x) && !halted()) row("⚠", t("ui.control.wait.noPlan", { name: manager().name }), x.title, t("ui.control.go.plan"), "plan");
+    for (const it of inboxUI.items()) {
+      const { group, e, a, k } = it;
+      if (group === "asks") row("🔐", t("ui.control.wait.ask", { name: e.name }), a.title || a.toolName, chat, "chat", e.id);
+      else if (group === "questions") row("💬", t("ui.control.wait.question", { name: e.name }), a.input?.questions?.[0]?.question || a.title, chat, "chat", e.id);
+      else if (group === "errors") row("⚠", t("ui.control.wait.error", { name: e.name }), "", chat, "chat", e.id);
+      else if (group === "blocked") row("⛔", t("ui.control.wait.blocked", { title: k.title }), k.returns >= 2 ? t("ui.control.why.returnedTwice") : k.notes?.[k.notes.length - 1]?.text, task, "open", k.id);
+      else if (group === "review" && !managerChecks(k)) row("🔍", t("ui.control.wait.review", { title: k.title }), nameOf(k.owner), task, "open", k.id);
+    }
+    if (!rows.length) return `<div class="ctl-calm">✓ ${esc("ui.control.nothing")}</div>`;
+    return `<section class="ctl-waiting"><h3>${esc("ui.control.waiting", { n: rows.length })}</h3><ul>${rows.join("")}</ul></section>`;
+  }
+
+  function spend() {
+    const c = cur()?.costs;
+    if (!c) return esc("ui.control.spendLoading");
+    const daily = Number(c.cap?.daily) || 0;
+    const text = daily ? t("ui.control.spend", { spent: usd(c.today), cap: usd(daily) }) : t("ui.control.spendNoCap", { spent: usd(c.today) });
+    return `${escapeHtml(text)}${c.cap?.reached ? ` <b class="ctl-bad">${esc("ui.control.capReached")}</b>` : ""}`;
+  }
+  // a window that has already reset says nothing about now
+  function quota() {
+    const q = state.quota;
+    const known = (w) => w && !(w.resetsAt && w.resetsAt < Date.now());
+    const pct = (label, w) => `${t(label)} ${known(w) ? `${Math.round(Number(w.pct) || 0)}%` : t("ui.control.unknown")}`;
+    const parts = known(q?.claude?.fiveHour) || known(q?.claude?.week) ? [pct("ui.strip.q5h", q.claude.fiveHour), pct("ui.strip.qWeek", q.claude.week)] : [];
+    if (known(q?.codex?.primary)) parts.push(pct("ui.strip.qCodex", q.codex.primary));
+    return escapeHtml(t("ui.control.quota", { value: parts.join(" · ") || t("ui.control.unknown") }));
+  }
+
+  function controls(x) {
+    const u = local(), halt = halted();
+    let buttons;
+    if (u.sureStop && halt !== "stop") buttons = `<div class="obj-sure"><span>${esc("ui.control.stopSure")}</span>${button("stopAll", t("ui.control.stopYes"), "danger")}${button("keepStop", t("ui.control.back"))}</div>`;
+    else buttons = [
+      // a paused objective with the office running (after a restart): it can be resumed, and the other tasks paused
+      halt || x?.status === "pausado" ? button("resume", t("ui.control.resume"), "primary") : "",
+      halt ? "" : button("pause", `⏸ ${t("ui.control.pause")}`),
+      halt === "stop" ? "" : button("sureStop", `⏹ ${t("ui.control.stopAll")}`, "danger"),
+    ].join("");
+    const banner = halt ? `<div class="ctl-halt" role="status"><b>${halt === "stop" ? "⏹" : "⏸"} ${esc(`ui.control.halt.${halt}`)}</b><span>${esc(`ui.control.haltHint.${halt}`)}</span></div>` : "";
+    return `<section class="ctl-bar${halt ? ` ctl-${escapeHtml(halt)}` : ""}">${banner}<div class="ctl-buttons">${buttons}</div><div class="ctl-numbers"><span>${spend()}</span><span>${quota()}</span></div></section>`;
+  }
+
+  // what each employee is doing now, and on which task
+  function team() {
+    const rows = [...(cur()?.employees.values() ?? [])].map((e) => {
+      const busy = e.status === "working" || e.status === "waiting";
+      const doing = busy ? tasksNow().filter((k) => k.owner === e.id && k.status === "doing") : [];
+      const k = doing.find((y) => y.id === e.task) ?? (doing.length === 1 ? doing[0] : null);
+      const status = e.compacting ? t("ui.chat.compacting") : STATUS_T[e.status] || e.status;
+      return `<li><button type="button" data-act="chat" data-id="${escapeHtml(e.id)}"><i class="dot ${escapeHtml(e.status)}"></i><b>${escapeHtml(e.name)}</b><span>${escapeHtml(status)}</span><small>${k ? escapeHtml(`#${k.id} ${k.title}`) : ""}</small></button></li>`;
+    });
+    return `<h3>${esc("ui.control.team")}</h3>${rows.length ? `<ul class="ctl-team">${rows.join("")}</ul>` : `<div class="muted">${esc("ui.control.noTeam")}</div>`}`;
+  }
+
+  // ---------- objective ----------
   function form() {
     const pm = manager();
     if (!pm) return notice("🧑‍💼", t("ui.objective.noManager"));
-    const off = local().busy ? " disabled" : "";
+    const off = local().busy || halted() ? " disabled" : "";
     return `<form class="obj-form">
       <label class="field"><span>${esc("ui.objective.label")}</span><textarea id="objTitle" data-draft="title" rows="2" maxlength="300" required placeholder="${esc("ui.objective.ph")}"></textarea></label>
       <label class="field"><span>${esc("ui.objective.doneLabel")}</span><textarea id="objDone" data-draft="doneWhen" rows="2" maxlength="2000" placeholder="${esc("ui.objective.donePh")}"></textarea></label>
-      <div class="obj-actions"><button type="submit" class="btn primary big"${off}>${esc("ui.objective.submit", { name: pm.name })}</button></div>
+      <div class="obj-actions"><button type="submit" class="btn primary big"${off}>${esc("ui.objective.submit", { name: pm.name })}</button>${halted() ? `<small class="muted">${esc("ui.control.resumeFirst")}</small>` : ""}</div>
     </form>`;
   }
 
@@ -62,7 +132,7 @@ const objectiveUI = (() => {
     const feedback = x.feedback ? `<blockquote class="obj-quote"><b>${esc("ui.objective.adjust")}:</b> ${escapeHtml(x.feedback)}</blockquote>` : "";
     let mid, main = "";
     if (!pm) mid = notice("🧑‍💼", t("ui.objective.noManager"));
-    else if (stopped(x)) { mid = notice("⚠", t("ui.objective.stopped", { name: pm.name })); main = button("again", t("ui.objective.again"), "primary"); }
+    else if (stopped(x)) { mid = notice(halted() ? "⏸" : "⚠", halted() ? t("ui.control.why.planStopped") : t("ui.objective.stopped", { name: pm.name })); main = button("again", t("ui.objective.again"), "primary", !!halted()); }
     else mid = notice("📝", t("ui.objective.planning", { name: pm.name }), t("ui.objective.planningHint"));
     return `${head(x)}${feedback}${mid}<div class="obj-actions">${main}${leaveDraft()}</div>`;
   }
@@ -77,34 +147,40 @@ const objectiveUI = (() => {
     </li>`).join("");
     const actions = u.adjust
       ? `<form class="obj-form"><label class="field"><span>${esc("ui.objective.adjust")}</span><textarea id="objFeedback" data-draft="feedback" rows="3" maxlength="4000" required placeholder="${esc("ui.objective.adjustPh")}"></textarea></label>
-        <div class="obj-actions"><button type="submit" class="btn primary"${u.busy ? " disabled" : ""}>${esc("ui.objective.send")}</button>${button("back", t("ui.objective.back"))}</div></form>`
-      : `<div class="obj-actions">${u.sure ? "" : `${button("approve", t("ui.objective.approve"), "primary big")}${button("adjust", t("ui.objective.adjust"))}`}${leaveDraft()}</div>`;
+        <div class="obj-actions"><button type="submit" class="btn primary"${u.busy || halted() ? " disabled" : ""}>${esc("ui.objective.send")}</button>${button("back", t("ui.objective.back"))}</div></form>`
+      : `<div class="obj-actions">${u.sure ? "" : `${button("approve", t("ui.objective.approve"), "primary big", !!halted())}${button("adjust", t("ui.objective.adjust"), "ghost", !!halted())}`}${leaveDraft()}</div>${halted() ? `<small class="muted">${esc("ui.control.resumeFirst")}</small>` : ""}`;
     return `${head(x)}<ol class="obj-list">${items}</ol>${actions}`;
   }
 
   // why a task of the running objective is not running, and the one thing to do about it
   function taskState(x, k, tasks) {
     const waits = (k.after || []).map((id) => tasks.find((y) => y.id === id)).filter((y) => y && y.status !== "done");
-    const running = x.status === "em_andamento";
-    let line = "", start = "";
-    if (k.status === "todo" && waits.length) line = t("ui.objective.waiting", { list: waits.map((y) => y.title).join(", ") });
-    else if (k.status === "todo" && running && k.autoStart) line = cur()?.costs?.cap?.reached ? t("ui.objective.held") : t("ui.objective.next", { name: nameOf(k.owner) });
-    else if (k.status === "todo") line = t("ui.objective.stoppedTask");
-    else if (k.status === "blocked") line = k.notes?.[k.notes.length - 1]?.text || "";
-    if (running && !waits.length && cur()?.employees.has(k.owner) && (k.status === "blocked" || (k.status === "todo" && !k.autoStart))) start = button("start", t("ui.objective.start"), "primary small", false, ` data-id="${Number(k.id)}"`);
-    return (line || start) ? `<div class="obj-wait"><span>${escapeHtml(line)}</span>${start}</div>` : "";
+    const running = x.status === "em_andamento", halt = halted();
+    const why = [];
+    let start = "";
+    if (k.returns > 0 && k.status !== "done") why.push(k.returns >= 2 && k.status === "blocked" ? t("ui.control.why.returnedTwice") : t("ui.control.why.returned", { n: k.returns }));
+    if (k.status === "todo" && waits.length) why.push(t("ui.objective.waiting", { list: waits.map((y) => y.title).join(", ") }));
+    else if (k.status === "todo" && halt) why.push(t(`ui.control.halt.${halt}`));
+    else if (k.status === "todo" && running && k.autoStart) why.push(cur()?.costs?.cap?.reached ? t("ui.objective.held") : t("ui.objective.next", { name: nameOf(k.owner) }));
+    else if (k.status === "todo") why.push(t("ui.objective.stoppedTask"));
+    else if (k.status === "blocked") why.push(k.notes?.[k.notes.length - 1]?.text || "");
+    else if (k.status === "review") why.push(!managerChecks(k) ? t("ui.control.why.yourReview") : halt || !running ? t("ui.control.why.checkHeld") : t("ui.control.why.check", { name: manager().name }));
+    if (running && !halt && !waits.length && cur()?.employees.has(k.owner) && (k.status === "blocked" || (k.status === "todo" && !k.autoStart))) start = button("start", t("ui.objective.start"), "primary small", false, ` data-id="${Number(k.id)}"`);
+    const line = why.filter(Boolean).join(" · ");
+    return (line || start) ? `<div class="obj-wait"><span title="${escapeHtml(line)}">${escapeHtml(line)}</span>${start}</div>` : "";
   }
 
   function progress(x) {
     const tasks = (cur()?.board?.tasks || []).filter((k) => k.objectiveId === x.id);
     const done = tasks.filter((k) => k.status === "done").length;
-    const items = tasks.map((k) => `<li class="obj-item obj-task-${escapeHtml(k.status)}">
+    const items = tasks.map((k) => `<li class="obj-item obj-task-${escapeHtml(k.status)}" title="${k.doneWhen ? escapeHtml(`${t("ui.objective.doneLabel")}: ${k.doneWhen}`) : ""}">
       <div class="obj-item-top"><button type="button" class="obj-link" data-act="open" data-id="${Number(k.id)}">${escapeHtml(k.title)}</button><span class="obj-owner">${escapeHtml(nameOf(k.owner))}</span><span class="obj-status">${esc(`ui.board.status.${k.status}`)}</span></div>
-      ${doneLine(k.doneWhen)}${taskState(x, k, tasks)}
+      ${taskState(x, k, tasks)}
     </li>`).join("");
     const bar = tasks.length ? `<div class="obj-bar"><i style="width:${Math.round((done / tasks.length) * 100)}%"></i></div><small class="muted">${esc("ui.objective.progress", { done, n: tasks.length })}</small>` : "";
     let top = "", actions = "";
-    if (x.status === "pausado") top = `<div class="obj-banner">⏸ ${esc("ui.objective.paused")}</div><div class="obj-actions">${button("resume", t("ui.objective.resume"), "primary big")}</div>`;
+    // paused with no pause or stop from the boss: the office was restarted (the resume button is in the control bar)
+    if (x.status === "pausado" && !halted()) top = `<div class="obj-banner">⏸ ${esc("ui.objective.paused")}</div>`;
     if (x.status === "concluido") actions = button("fresh", t("ui.objective.fresh"), "primary");
     else actions = leave(t("ui.objective.end"), t("ui.objective.endSure"), t("ui.objective.end"));
     return `${head(x)}${top}${bar}<ul class="obj-list">${items}</ul><div class="obj-actions">${actions}</div>`;
@@ -118,6 +194,7 @@ const objectiveUI = (() => {
     else if (x.status === "rascunho") html = planning(x);
     else if (x.status === "aguardando_aprovacao") html = approval(x);
     else html = progress(x);
+    if (board) html = `${waiting(x)}${controls(x)}<div class="ctl-objective">${html}</div>${team()}`;
     if (u.error) html = `<div class="obj-error" role="alert">${escapeHtml(u.error)}</div>${html}`;
     // most updates of the office change nothing here: leave the screen (and the caret) alone
     if (`${state.office}\n${html}` === shown) return;
@@ -141,7 +218,7 @@ const objectiveUI = (() => {
       // the board message may already have brought something newer than this answer
       if (board && "objective" in r && (!r.objective || !board.objective || r.objective.updated >= board.objective.updated)) board.objective = r.objective;
       done?.(u);
-      u.sure = false;
+      u.sure = u.sureStop = false;
     } catch (err) {
       u.error = err instanceof TypeError ? t("ui.toast.noConnection") : err.message;
     }
@@ -154,20 +231,26 @@ const objectiveUI = (() => {
   const ACTS = {
     approve: () => call("/objective/approve", {}),
     again: () => call("/objective/adjust", { text: "" }),
-    resume: () => call("/objective/resume", {}),
+    resume: () => call("/resume", {}),
+    pause: () => call("/pause", {}),
+    stopAll: () => call("/stop-all", {}),
+    sureStop: () => { local().sureStop = true; render(); },
+    keepStop: () => { local().sureStop = false; render(); },
+    chat: (id) => { modal.hide(); openChat(id); },
+    plan: () => body.querySelector(".ctl-objective")?.scrollIntoView({ block: "start" }),
     cancel: () => call("/objective/cancel", {}),
-    start: (id) => call(`/board/tasks/${id}/start`, {}),
+    start: (id) => call(`/board/tasks/${Number(id)}/start`, {}),
     adjust: () => { local().adjust = true; render(); $("objFeedback")?.focus(); },
     back: () => { local().adjust = false; render(); },
     sure: () => { local().sure = true; render(); },
     keep: () => { local().sure = false; render(); },
     fresh: () => { local().fresh = true; render(); $("objTitle")?.focus(); },
-    open: (id) => { modal.hide(); openTask(id); },
+    open: (id) => { modal.hide(); openTask(Number(id)); },
   };
   body.addEventListener("click", (ev) => {
     const b = ev.target.closest("[data-act]");
     // (the second click of a double click must not press whatever took the first button's place)
-    if (b && !b.disabled && ev.detail < 2) ACTS[b.dataset.act]?.(Number(b.dataset.id));
+    if (b && !b.disabled && ev.detail < 2) ACTS[b.dataset.act]?.(b.dataset.id);
   });
   body.addEventListener("input", (ev) => { const f = ev.target.dataset.draft; if (f) local()[f] = ev.target.value; });
   body.addEventListener("submit", (ev) => {
@@ -179,10 +262,11 @@ const objectiveUI = (() => {
 
   $("btnObjective").onclick = () => { modal.show(); shown = ""; render(); };
   panelHooks.push((what, officeId) => {
-    if (!["office", "board", "status", "costs"].includes(what)) return;
+    if (!["office", "board", "status", "costs", "quota", "ask", "unread", "result"].includes(what)) return;
     if (officeId && officeId !== state.office) return;
     renderButton();
     if (modal.open) render();
   });
+  setInterval(() => { if (modal.open) render(); }, 30e3); // a quota window can reset with nothing else happening
   return { render };
 })();
