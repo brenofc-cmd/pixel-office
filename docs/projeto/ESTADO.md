@@ -13,11 +13,11 @@ Atualizado em: 2026-12-22
 
 ## Em andamento
 
-- Entrega 1, branch `entrega-1-abrir-o-dia`. 001 feita (`0dbd4d3`). 002 a 004: escritas e testadas, em verificação do `dev-qa`. 005 com o `dev-frontend`.
+- Entrega 1, branch `entrega-1-abrir-o-dia`. 001 a 005 feitas. Falta a 006, a prova com um objetivo real.
 
 ## Próximo passo
 
-1. Fechar 002 a 005 e pedir ok para a 006, que gasta cota.
+1. Dono: ok para a 006, que gasta cota.
 2. Entrega 1B: mostrar os agentes do Claude Code (tarefas 007 a 010).
 
 ## Linha de base (2026-12-22, código original, Windows, Node 26)
