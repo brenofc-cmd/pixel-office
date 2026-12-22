@@ -27,7 +27,7 @@
     "start": "node bin/pixel-office.js",
     "dev": "tsx src/server/index.ts",
     "typecheck": "tsc -p tsconfig.json --noEmit",
-    "test": "npm run build && node scripts/test-retry.mjs && node scripts/test-archive.mjs && node scripts/test-digest.mjs && node scripts/test-progress.mjs && node scripts/test-objectives.mjs && node scripts/test-layout.mjs && node scripts/test-market.mjs && node scripts/test-integrations.mjs && node scripts/test-skills.mjs && node scripts/test-claude-sessions.mjs",
+    "test": "npm run build && node scripts/test-retry.mjs && node scripts/test-archive.mjs && node scripts/test-digest.mjs && node scripts/test-progress.mjs && node scripts/test-objectives.mjs && node scripts/test-layout.mjs && node scripts/test-market.mjs && node scripts/test-integrations.mjs && node scripts/test-skills.mjs && node scripts/test-claude-sessions.mjs && node scripts/test-control.mjs",
     "test:ui": "npm run build && node scripts/test-ui.mjs"
   },
   "dependencies": {

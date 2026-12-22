@@ -19,6 +19,7 @@ import { officeServer, OFFICE_TOOLS, type Colleagues } from "./office-tools.js";
 import { runCodexTurn, skillsIndex, skillFile, type CodexItem } from "./codex.js";
 import { runGeminiTurn, type GeminiEvent } from "./gemini.js";
 import { costOf } from "./prices.js";
+import { sdkOptions } from "./sdk.js";
 import { statusDigest } from "./digest.js";
 import { engineOf, geminiKey, openrouterCatalog, openrouterCostOf, openrouterEnv, openrouterSlug, markAuthFailed, AUTH_ERROR, type Engine } from "./providers.js";
 import { isTransient, retryDelay, RETRY_DELAYS_MS } from "./retry.js";
@@ -71,7 +72,7 @@ export function listConnectors(cwd: string, fresh = false): Promise<Connector[]>
   return (connectorProbe ??= (async () => {
     let release = () => {};
     const silent = (async function* (): AsyncGenerator<SDKUserMessage> { await new Promise<void>((r) => (release = r)); })();
-    const q = query({ prompt: silent, options: { cwd, settingSources: [], persistSession: false } });
+    const q = query({ prompt: silent, options: { ...sdkOptions, cwd, settingSources: [], persistSession: false } });
     try {
       let servers = await q.mcpServerStatus();
       for (let i = 0; i < 6 && (!servers.length || servers.some((x) => x.status === "pending")); i++) { await new Promise((r) => setTimeout(r, 1500)); servers = await q.mcpServerStatus(); }
@@ -957,6 +958,7 @@ export class Employee extends EventEmitter {
     this.q = query({
       prompt: this.input(gen),
       options: {
+        ...sdkOptions,
         cwd: this.cfg.cwd,
         // the employee's own folder (memory, skills) lives outside the project they work in: writing there must not be "outside the working directory"
         additionalDirectories: this.cfg.dir ? [this.cfg.dir] : undefined,

@@ -1,7 +1,8 @@
 import fs from "node:fs";
 import { EventEmitter } from "node:events";
 import { query } from "@anthropic-ai/claude-agent-sdk";
-import type { Employee, ImageInput } from "./employee.js";
+import { officeSessions, type Employee, type ImageInput } from "./employee.js";
+import { sdkOptions } from "./sdk.js";
 import type { Store } from "./store.js";
 import { t } from "./runtime.js";
 
@@ -198,10 +199,11 @@ export class Meeting extends EventEmitter {
     const names = this.people.map((e) => e.cfg.name).join(", ");
     const q = query({
       prompt: t("server.meeting.summaryPrompt", { topic: this.topic || t("server.meeting.untitled"), names, transcript: this.plainTranscript() }),
-      options: { cwd: this.cwd, model: "claude-haiku-4-5", tools: [], maxTurns: 1, persistSession: false, settingSources: [], systemPrompt: t("server.meeting.summarySystem") },
+      options: { ...sdkOptions, cwd: this.cwd, model: "claude-haiku-4-5", tools: [], maxTurns: 1, persistSession: false, settingSources: [], systemPrompt: t("server.meeting.summarySystem") },
     });
     let out = "";
-    for await (const m of q) if (m.type === "result") {
+    for await (const m of q) if (m.type === "system" && m.subtype === "init") officeSessions.add(m.session_id); // the summary is not a visitor
+    else if (m.type === "result") {
       if (m.subtype === "success") out = m.result;
       if (m.total_cost_usd > 0) this.emit("cost", m.total_cost_usd, "claude-haiku-4-5"); // the office's ledger counts the summary too
     }
