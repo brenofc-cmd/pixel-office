@@ -269,7 +269,8 @@ export function officeToolDefs(self: Employee, colleagues: Colleagues) {
         id: z.number(),
         status: z.enum(TASK_STATUSES as [string, ...string[]]).optional(),
         note: z.string().optional().describe(t("server.board.updateNoteDesc")),
-      }, async ({ id, status, note }) => {
+        proof: z.object({ kind: z.enum(["commit", "file", "test"]), ref: z.string().optional() }).optional().describe(t("server.proof.fieldDesc")),
+      }, async ({ id, status, note, proof }) => {
         const k = board().tasks.find((x) => x.id === id);
         if (!k) return text(t("server.board.noSuchTask", { id }), true);
         if (k.owner !== self.cfg.id && !self.cfg.manager) return text(t("server.board.notYours", { id }), true);
@@ -285,7 +286,8 @@ export function officeToolDefs(self: Employee, colleagues: Colleagues) {
         // a task that needs review is closed by the boss or the project manager, not by its owner
         const gated = status === "done" && k.review && !(self.cfg.manager && k.owner !== self.cfg.id);
         const next = (gated ? "review" : status) as Task["status"] | undefined;
-        board().updateTask(id, { status: next, note }, self.cfg.id);
+        // only the owner points at the proof: a manager closing the task must not replace it
+        board().updateTask(id, { status: next, note, proof: proof && k.owner === self.cfg.id ? { kind: proof.kind, ref: proof.ref ?? "" } : undefined }, self.cfg.id);
         // the moment of closing is when what was noticed on the way is still fresh: ask for it here, at no extra turn
         const closing = status === "done" && k.owner === self.cfg.id && k.kind !== "discovery" ? "\n" + t("server.ideas.closingNudge") : "";
         return text((gated ? t("server.board.sentForReview", { id }) : t("server.board.updated", { id, status: next ?? k.status })) + closing);

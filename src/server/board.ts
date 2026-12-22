@@ -5,6 +5,10 @@ import { isObject, readJsonSafe, writeJsonAtomicSync } from "./fsutil.js";
 export type TaskStatus = "todo" | "doing" | "review" | "done" | "blocked";
 export const TASK_STATUSES: readonly TaskStatus[] = ["todo", "doing", "review", "done", "blocked"];
 
+export type ProofKind = "commit" | "file" | "test";
+// What the employee points at as the proof of a task; the office checks it (proof.ts) and never stores the outcome.
+export interface Proof { kind: ProofKind; ref: string; by: string; at: number }
+
 export interface Task {
   id: number;
   title: string;
@@ -26,6 +30,7 @@ export interface Task {
   returns?: number;    // how many times the project manager sent it back (objectives.ts)
   needsBoss?: true;    // the office gave up on it (objectives.ts): only the boss moves it, and moving it clears this
   kind?: "discovery"; // research only: looks, compares, proposes ideas; changes nothing in the project
+  proof?: Proof;
 }
 
 export interface Note {
@@ -254,7 +259,7 @@ export class Board extends EventEmitter {
     this.save();
   }
 
-  updateTask(id: number, patch: { status?: TaskStatus; owner?: string; title?: string; detail?: string; note?: string; review?: boolean; after?: number[] }, by: string): Task | undefined {
+  updateTask(id: number, patch: { status?: TaskStatus; owner?: string; title?: string; detail?: string; note?: string; review?: boolean; after?: number[]; proof?: { kind: ProofKind; ref: string } }, by: string): Task | undefined {
     const task = this.data.tasks.find((x) => x.id === id);
     if (!task) return undefined;
     const prev = task.status, prevOwner = task.owner;
@@ -273,6 +278,7 @@ export class Board extends EventEmitter {
       if (task.status === "todo") { delete task.returns; task.autoStart = "user"; }
     }
     if (patch.note?.trim()) task.notes.push({ ts: Date.now(), by, text: patch.note.trim().slice(0, 2000) });
+    if (patch.proof) task.proof = { kind: patch.proof.kind, ref: patch.proof.ref.trim().slice(0, 500), by, at: Date.now() };
     task.updated = Date.now();
     this.save();
     if (task.owner !== prevOwner || edited) this.emit("edited", task, { owner: task.owner !== prevOwner ? prevOwner : undefined, edited }, by);

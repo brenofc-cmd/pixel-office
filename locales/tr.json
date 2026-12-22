@@ -193,6 +193,24 @@
       "codex": "Codex oturumlarının burada okunabilir bir dökümü yok.",
       "notFound": "Oturum dosyası bulunamadı (silinmiş ya da başka bir makinede başlatılmış olabilir)."
     },
+    "proof": {
+      "fieldDesc": "İşin kanıtı, görevi kapatırken gönderilir; ofis kontrol eder. commit: hash. file: çalışma klasöründeki bir yol. test: ofis patronun test komutunu çalıştırır (ref yok).",
+      "missing": "kanıt verilmedi",
+      "badHash": "commit hash'i değil",
+      "commitMissing": "commit bulunamadı",
+      "commitNoRef": "commit hiçbir dalda veya etikette yok",
+      "commitOld": "commit görevden eski",
+      "commitOk": "commit mevcut",
+      "fileOutside": "dosya çalışma klasörünün dışında",
+      "fileMissing": "dosya bulunamadı",
+      "fileEmpty": "dosya boş",
+      "fileOld": "dosya görev oluşturulduktan sonra değişmemiş",
+      "fileOk": "dosya mevcut ve değiştirilmiş",
+      "noCommand": "ayarlanmış bir test komutu yok",
+      "testFailed": "test komutu başarısız oldu",
+      "testTimeout": "test komutu çok uzun sürdü",
+      "testOk": "test komutu geçti"
+    },
     "board": {
       "ownerRunning": "#{id} numaralı görev şu an çalışıyor: başkasına vermeden önce durdur.",
       "depSelf": "Bir görev kendini bekleyemez.",

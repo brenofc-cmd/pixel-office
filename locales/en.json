@@ -193,6 +193,24 @@
       "codex": "Codex sessions have no readable transcript here.",
       "notFound": "The session file was not found (it may have been deleted or started on another machine)."
     },
+    "proof": {
+      "fieldDesc": "Proof of the work, sent when closing; the office checks it. commit: the hash. file: a path in your working folder. test: the office runs the boss's test command (no ref).",
+      "missing": "no proof was given",
+      "badHash": "not a commit hash",
+      "commitMissing": "the commit was not found",
+      "commitNoRef": "the commit is on no branch or tag",
+      "commitOld": "the commit is older than the task",
+      "commitOk": "the commit exists",
+      "fileOutside": "the file is outside the working folder",
+      "fileMissing": "the file was not found",
+      "fileEmpty": "the file is empty",
+      "fileOld": "the file was not changed after the task was created",
+      "fileOk": "the file exists and was changed",
+      "noCommand": "no test command is configured",
+      "testFailed": "the test command failed",
+      "testTimeout": "the test command took too long",
+      "testOk": "the test command passed"
+    },
     "board": {
       "ownerRunning": "Task #{id} is running: stop it before giving it to someone else.",
       "depSelf": "A task cannot wait for itself.",
