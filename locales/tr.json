@@ -455,6 +455,23 @@
     "sick": "hasta"
   },
   "ui": {
+    "visitors": {
+      "session": "Claude Code oturumu",
+      "sub": "alt ajan",
+      "subOf": "{name} oturumunun alt ajanı",
+      "project": "Proje: {name}",
+      "stateSince": "{time} itibarıyla {state}",
+      "more": "+{n} ziyaretçi",
+      "more_one": "+{n} ziyaretçi",
+      "hiddenTitle": "{n} ziyaretçi daha",
+      "hiddenTitle_one": "{n} ziyaretçi daha",
+      "close": "Kapat",
+      "state": {
+        "working": "çalışıyor",
+        "waiting": "seni bekliyor",
+        "idle": "boşta"
+      }
+    },
     "objective": {
       "button": "Günü aç",
       "tip": "Günün hedefi: proje yöneticisine ver ve planı onayla",

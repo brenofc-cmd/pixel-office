@@ -455,6 +455,23 @@
     "sick": "sick"
   },
   "ui": {
+    "visitors": {
+      "session": "Claude Code session",
+      "sub": "sub-agent",
+      "subOf": "Sub-agent of {name}",
+      "project": "Project: {name}",
+      "stateSince": "{state} since {time}",
+      "more": "+{n} visitors",
+      "more_one": "+{n} visitor",
+      "hiddenTitle": "{n} more visitors",
+      "hiddenTitle_one": "{n} more visitor",
+      "close": "Close",
+      "state": {
+        "working": "working",
+        "waiting": "needs you",
+        "idle": "idle"
+      }
+    },
     "objective": {
       "button": "Open the day",
       "tip": "Objective of the day: hand it to the project manager and approve the plan",

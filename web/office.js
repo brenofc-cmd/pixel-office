@@ -87,6 +87,7 @@ class Office {
     this.last = performance.now();
     this.labelEls = new Map();
     this.roomEls = [];
+    this.visitors = window.OfficeVisitors ? new OfficeVisitors(this) : null; // web/visitors.js
     canvas.addEventListener("mousemove", (e) => { if (!this.editing) this.onMove(e); });
     canvas.addEventListener("mouseleave", () => { this.hovered = null; canvas.classList.remove("hover"); });
     canvas.addEventListener("click", (e) => {
@@ -94,6 +95,7 @@ class Office {
       const id = this.hitTest(e);
       if (id) this.react(id); // little hop / wave + balloon; never blocks the panel below
       if (id && this.clickHandler) this.clickHandler(id);
+      if (id) this.visitors?.close(); else this.visitors?.click(e); // (employees come first)
     });
     window.addEventListener("resize", () => this.fit());
     this.buildStatic();
@@ -594,7 +596,7 @@ class Office {
 
   onMove(ev) {
     this.hovered = this.hitTest(ev);
-    this.canvas.classList.toggle("hover", !!this.hovered);
+    this.canvas.classList.toggle("hover", !!this.hovered || (this.visitors?.hit(ev) ?? null) !== null);
   }
 
   // ---------- render ----------
@@ -649,12 +651,14 @@ class Office {
       });
     }
     for (const it of this.eventItems(t)) items.push(it);
+    if (this.visitors) items.push(...this.visitors.items(t));
     items.sort((a, c) => a.y - c.y);
     for (const it of items) it.draw(b);
     if (this.editing && this.editorDraw) this.editorDraw(b, t);
     const occupied = new Map(this.emps.filter((e) => e.spot && !e.path.length).map((e) => [e.spot.key, e.spot.group || e.spot.key]));
     for (const e of this.emps) { drawOverhead(b, e, t, occupied); drawLifeOverhead(b, e, t); }
     for (const e of this.emps) if (this.isNapping(e)) drawZzz(b, e, t);
+    this.visitors?.overlay(b, t);
     drawDayNight(b, t, this.evt);
     for (const p of this.particles) { b.save(); b.translate(p.x, p.y); b.rotate(p.rot); b.globalAlpha = Math.min(1, p.life); b.fillStyle = p.col; b.fillRect(-p.w / 2, -p.h / 2, p.w, p.h); b.restore(); }
     if (this.offline) { b.fillStyle = "rgba(10,12,20,.55)"; b.fillRect(0, 0, LW, LH); }
