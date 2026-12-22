@@ -60,10 +60,12 @@ const read = createVisitorReader();
 answers([session("busy1", "busy")]);
 const first = await read();
 noSecret(first);
-assert.deepEqual(first, { reason: null, list: [{ id: "busy1", kind: "session", name: "busy1-dir", project: "busy1-dir", state: "working", since: started }] });
+assert.deepEqual(first, { reason: null, list: [{ id: "busy1", kind: "session", name: "busy1-dir", project: "busy1-dir", state: "working", since: 0 }] }); // first read: how long is unknown
 assert.equal(fs.readFileSync(calls, "utf8").trim(), "agents --json");
 answers([session("nodir", "idle", { cwd: undefined })]);
-assert.equal((await read()).list[0].name, "Claude Code"); // no folder: a neutral name
+const [nodir] = (await read()).list;
+assert.equal(nodir.name, "Claude Code"); // no folder: a neutral name
+assert.equal(nodir.since, started); // appeared after the first read
 
 // ---- states, active and finished subagents ----
 agent("busy1", "agent-live", {});
@@ -121,6 +123,18 @@ process.env.PIXEL_OFFICE_CLAUDE_BIN = path.join(base, "no-such-claude");
 assert.deepEqual(await read(), { list: [], reason: "missing" });
 process.env.PIXEL_OFFICE_CLAUDE_BIN = bin;
 
+// ---- after a failure what was seen before is lost ----
+agent("wait1", "agent-kept", {}, { age: 2 * 60_000 });
+answers([session("wait1", "waiting")]);
+snap = await read();
+assert.equal(by("wait1").since, 0);
+assert.ok(by("wait1/agent-kept").since > 0, "a subagent keeps the date of its meta file");
+assert.equal((await read()).list[0].since, 0); // same state: still unknown
+answers("crash");
+await read();
+answers([session("wait1", "busy")]);
+assert.equal((await read()).list[0].since, 0);
+
 // ---- the watcher: only with a screen open, only when changed, off reads nothing ----
 const until = async (ok) => { for (let i = 0; i < 200 && !ok(); i++) await new Promise((r) => setTimeout(r, 25)); assert.ok(ok(), "timed out"); };
 const sent = [];
@@ -147,11 +161,19 @@ assert.equal(callCount(), n, "read while off");
 assert.equal(sent.length, 2);
 on = true;
 await until(() => sent.length === 3);
+assert.equal(sent[2].list[0].since, 0, "what was seen before being off is lost");
+answers([session("idle1", "idle"), session("new1", "busy")]);
+await until(() => sent.length === 4);
+assert.equal(sent[3].list[1].since, started);
 clients = false;
 await new Promise((r) => setTimeout(r, 500));
 n = callCount();
 await new Promise((r) => setTimeout(r, 300));
 assert.equal(callCount(), n, "kept reading after the screens closed");
+clients = true;
+w.poke();
+await until(() => sent.length === 5);
+assert.deepEqual(sent[4].list.map((v) => v.since), [0, 0], "what was seen before the screens closed is lost");
 w.stop();
 
 noSecret(sent);

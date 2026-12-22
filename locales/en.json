@@ -474,6 +474,8 @@
       "subOf": "Sub-agent of {name}",
       "project": "Project: {name}",
       "stateSince": "{state} since {time}",
+      "minutes": "{n} min",
+      "hours": "{n} h",
       "more": "+{n} visitors",
       "more_one": "+{n} visitor",
       "hiddenTitle": "{n} more visitors",

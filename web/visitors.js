@@ -15,13 +15,14 @@
 .labels .label { z-index: 1; } /* an employee's name stays above the visitors' tags */
 .visitor-label span { display: block; max-width: var(--w); margin: 0 auto; overflow: hidden; text-overflow: ellipsis; }
 .visitor-label small { display: flex; justify-content: center; font-family: "IBM Plex Mono", monospace; font-size: 9px; color: #bfe6e4; }
-/* the state is never cut: the project gets what is left of the tag's width, and a state wider than that widens the tag */
-.visitor-label em, .visitor-label i { font-style: normal; flex: none; }
-.visitor-label em { max-width: max(0px, calc(var(--w) - var(--state) - 1ch - 4px)); overflow: hidden; text-overflow: ellipsis; }
-.visitor-label i::before { content: "·"; margin: 0 2px; }
+/* the state is never cut: when it does not fit beside the time they stack, and a long state breaks between words */
+.visitor-label em, .visitor-label i { font-style: normal; }
+.visitor-label em { max-width: var(--w); white-space: normal; }
+.visitor-label i:not(:empty)::before { content: "·"; margin: 0 2px; }
+.visitor-label small.stack { flex-direction: column; align-items: center; }
+.visitor-label small.stack i::before { display: none; }
 .visitor-label.waiting, .visitor-more.waiting { background: #ffd166; color: #3a2a00; border: 1px solid #3a2a00; }
 .visitor-label.waiting small { color: #3a2a00; }
-.labels.compact .visitor-label em, .labels.compact .visitor-label i::before { display: none; }
 .visitor-card { position: absolute; z-index: 6; width: 230px; max-height: 260px; overflow: auto; box-sizing: border-box; padding: 8px 10px; border-radius: 8px;
   background: #111a22; border: 1px solid ${AQUA}; color: #eafffd; font: 11px/1.45 "IBM Plex Mono", monospace; box-shadow: 0 10px 30px rgba(0,0,0,.6); overflow-wrap: anywhere; }
 .visitor-card b { display: block; font-family: "Silkscreen", monospace; font-size: 11px; margin-right: 18px; }
@@ -44,7 +45,15 @@
   const dist = (a, b) => Math.hypot(a.tx - b.tx, a.ty - b.ty);
   const tr = (k, vars) => t("ui.visitors." + k, vars);
   const stateText = (v) => tr("state." + v.state);
-  const subText = (v) => (v.kind === "subagent" ? tr("sub") + " · " : "") + `${v.project || "?"} · ${stateText(v)}`;
+  // a session is already named after its project: the word is not repeated
+  const repeated = (v) => v.kind === "session" && !!v.project && v.name === v.project.slice(0, v.name.length);
+  const subText = (v) => [v.kind === "subagent" && tr("sub"), !repeated(v) && (v.project || "?"), stateText(v)].filter(Boolean).join(" · ");
+  // how long the visitor has been in this state; nothing under a minute or when unknown (since 0)
+  const timeText = (v, now) => {
+    const min = v.since ? Math.floor((now - v.since) / 60_000) : 0;
+    return !(min >= 1) ? "" : min < 60 ? tr("minutes", { n: min }) : tr("hours", { n: Math.floor(min / 60) });
+  };
+  const CH = 5.4;       // width of one character of the tag's second line
 
   // Free, reachable tiles away from doors, the entrance, desks and room names, in the order they are filled. `strict` also keeps
   // one tile of air around the places employees hang out at.
@@ -214,12 +223,13 @@
         if (!el.isConnected) host.appendChild(el);
         const p = this.at.get(v.id);
         this.put(el, "visitor-label " + v.state, (p.tx * TILE + 16) * s, (p.ty * TILE + TILE + 2) * s);
-        const [project, state] = el.lastChild.children;
-        el.style.setProperty("--w", APART * TILE * s - 12 + "px"); // 12: the gap to the next tag, padding and border
-        el.style.setProperty("--state", stateText(v).length + "ch");
+        const small = el.lastChild, [state, time] = small.children;
+        const w = APART * TILE * s - 12, words = stateText(v), since = timeText(v, Date.now()); // 12: the gap to the next tag, padding and border
+        el.style.setProperty("--w", w + "px");
         this.text(el.firstChild, (v.kind === "subagent" ? "↳ " : "") + v.name);
-        this.text(project, v.project || "?");
-        this.text(state, stateText(v));
+        this.text(state, words);
+        this.text(time, since);
+        small.classList.toggle("stack", !!since && (words.length + since.length) * CH + 10 > w); // 10: the dot between them
       }
       const n = this.away ? 0 : this.hidden.length;
       if (!n) { this.more?.remove(); this.more = null; return; }
@@ -284,8 +294,8 @@
       const mother = v.parentId && this.list.find((q) => q.id === v.parentId);
       line("b", v.name);
       line("p", v.kind === "subagent" ? tr("subOf", { name: mother?.name || "?" }) : tr("session"));
-      line("p", tr("project", { name: v.project || "?" }));
-      line("p", tr("stateSince", { state: stateText(v), time: new Date(v.since).toLocaleTimeString(PO.locale, { hour: "2-digit", minute: "2-digit" }) }));
+      if (!repeated(v)) line("p", tr("project", { name: v.project || "?" }));
+      line("p", v.since ? tr("stateSince", { state: stateText(v), time: new Date(v.since).toLocaleTimeString(PO.locale, { hour: "2-digit", minute: "2-digit" }) }) : stateText(v));
     }
   }
 
