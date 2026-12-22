@@ -17,7 +17,7 @@ export interface OfficeDef {
   cwd: string;
   extraEmployees: string[];
   theme: Theme;
-  testCommand?: string; // the only command a "test" proof runs (proof.ts); written by the boss in config.json
+  testCommand?: string; // the only command a "test" proof runs (proof.ts); the boss's: see loadSettings
 }
 
 export interface OfficeSettings {
@@ -138,7 +138,12 @@ export function loadSettings(R: Root): OfficeSettings {
   const offices: OfficeDef[] = multiOffice
     ? (raw.offices as Array<Record<string, unknown>>).map((o, i) => officeDefFromRaw(R, o, i, rootCwd))
     : [{ id: "main", name: "", employeesDir: abs(String(merged.employeesDir)), cwd: rootCwd, extraEmployees: [], theme: (THEMES as readonly string[]).includes(String(merged.theme)) ? (merged.theme as Theme) : "default" }];
-  if (typeof merged.testCommand === "string") offices[0].testCommand ??= merged.testCommand;
+  // It runs without asking. In project mode config.json sits in the folder the agents write in, so nothing from that file
+  // counts: only the variable of whoever started the server. Settings are read once, at the start.
+  if (R.mode === "project") {
+    for (const o of offices) delete o.testCommand;
+    if (process.env.PIXEL_OFFICE_TEST_COMMAND) offices[0].testCommand = process.env.PIXEL_OFFICE_TEST_COMMAND;
+  } else if (typeof merged.testCommand === "string") offices[0].testCommand ??= merged.testCommand;
   const ids = new Set<string>();
   for (const o of offices) {
     if (ids.has(o.id)) throw new Error(`config.json: office id "${o.id}" is used twice`);

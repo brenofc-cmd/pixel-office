@@ -1614,10 +1614,11 @@ const reportInput = (o: OfficeRt, now = Date.now()): ReportInput => {
   const cwdOf = (id: string) => o.employees.get(id)?.cfg.cwd ?? o.def.cwd;
   const spend = o.ledger.summary(1, () => undefined, now);
   return {
-    now, tasks: structuredClone(o.board.tasks), ideas: o.board.ideas, objective: o.objectives.current(now), waitingOn: (k) => o.board.waitingOn(k),
+    now, tasks: structuredClone(o.board.tasks), ideas: o.board.ideas, objectives: o.objectives.list, waitingOn: (k) => o.board.waitingOn(k),
     events: o.events.since(new Date(now).setHours(0, 0, 0, 0) - 1, Number.MAX_SAFE_INTEGER),
     spend: { cost: spend.today, codexTokens: spend.todayTokens.codex, byEmployee: spend.byEmployee },
     capReached: capReached(o), halt: o.store.getMeta<"pause" | "stop">("_office", "halt") || undefined, hasManager: !!managerOf(o),
+    asks: [...o.employees.values()].flatMap((e) => e.pendingAsks.map((request) => ({ name: e.cfg.name, request }))),
     name: (id) => o.employees.get(id)?.cfg.name, cwdOf,
     repos: [o.def.cwd, ...[...o.employees.values()].map((e) => e.cfg.baseCwd ?? e.cfg.cwd)],
     testCommand: o.def.testCommand,

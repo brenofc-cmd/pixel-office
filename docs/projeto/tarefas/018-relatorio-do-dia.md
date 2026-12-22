@@ -15,7 +15,7 @@ Agente: dev-backend. Entrega 3. Depende de: 014 e 017.
 - Amanhã, sem modelo, até 3 itens: decisões pendentes; travadas; retomar o objetivo; conferir não verificados; ideias novas.
   Sem nada: "Abrir um novo objetivo"
 - `GET /reports/:date`: 400 com data fora do formato, 404 sem relatório daquele dia
-- `testCommand` vale em `offices[].testCommand` ou na raiz do `config.json` (escritório único; o primeiro, se virar vários)
+- `testCommand`, lido na partida: modo global, `offices[].testCommand` ou a raiz do `config.json` (o primeiro, se virar vários); modo projeto ignora o arquivo e aceita só `PIXEL_OFFICE_TEST_COMMAND` (primeiro escritório)
 - O teste roda uma vez por fechamento, na pasta do primeiro dono que o pediu; dono com outra pasta sai "não verificado"
 
 ## Arquivos permitidos

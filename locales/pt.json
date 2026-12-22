@@ -87,12 +87,15 @@
       "decide": {
         "plan": "Aprovar ou ajustar o plano de \"{title}\"",
         "stuck": "#{id} {title}: decidir o que fazer",
+        "blocked": "#{id} {title}: travada, esperando você destravar",
+        "permission": "{name} espera sua permissão: {text}",
+        "question": "{name} fez uma pergunta: {text}",
         "review": "#{id} {title}: aprovar ou devolver"
       },
       "test": {
-        "passed": "`{command}` passou",
-        "failed": "`{command}` falhou",
-        "timeout": "`{command}` passou do tempo limite",
+        "passed": "O comando de teste passou:",
+        "failed": "O comando de teste falhou:",
+        "timeout": "O comando de teste passou do tempo limite:",
         "noCommand": "Nenhum comando de teste configurado.",
         "notAsked": "Nenhuma tarefa concluída pediu o teste."
       },

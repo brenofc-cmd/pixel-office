@@ -470,12 +470,15 @@
       "decide": {
         "plan": "Approve or adjust the plan for \"{title}\"",
         "stuck": "#{id} {title}: decide what to do",
+        "blocked": "#{id} {title}: blocked, waiting for you to unblock it",
+        "permission": "{name} is waiting for your permission: {text}",
+        "question": "{name} asked you a question: {text}",
         "review": "#{id} {title}: approve or send back"
       },
       "test": {
-        "passed": "`{command}` passed",
-        "failed": "`{command}` failed",
-        "timeout": "`{command}` went past the time limit",
+        "passed": "The test command passed:",
+        "failed": "The test command failed:",
+        "timeout": "The test command went past the time limit:",
         "noCommand": "No test command configured.",
         "notAsked": "No finished task asked for the test."
       },

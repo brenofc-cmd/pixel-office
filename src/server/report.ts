@@ -3,6 +3,7 @@ import fs from "node:fs";
 import path from "node:path";
 import type { Idea, Task } from "./board.js";
 import { stamp } from "./digest.js";
+import type { AskRequest } from "./employee.js";
 import type { OfficeEvent } from "./events.js";
 import { writeFileAtomic } from "./fsutil.js";
 import { dayKey } from "./ledger.js";
@@ -17,7 +18,8 @@ export interface ReportInput {
   now: number;
   tasks: Task[];
   ideas: Idea[];
-  objective: Objective | null;
+  objectives: Objective[];             // all of them, oldest first: the report picks the one of the day
+  asks: Array<{ name: string; request: Pick<AskRequest, "kind" | "title" | "input"> }>; // employees' permissions and questions not answered yet
   waitingOn: (k: Task) => number[];
   events: OfficeEvent[];                 // today's at least, in any order
   spend: { cost: number; codexTokens: number; byEmployee: Array<{ name: string; today: number }> };
@@ -31,14 +33,19 @@ export interface ReportInput {
   verify?: typeof verifyProof;
 }
 
-const MAX_LINES = 8, MAX_COMMITS = 8;
+const MAX_COMMITS = 8; // the only cut in the report: everything about the office's own work is listed in full
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 export const isReportDate = (s: string) => DATE.test(s);
 
 const tr = (key: string, vars?: Record<string, string | number>) => t(`server.report.${key}`, vars);
 // Text written by others (titles, notes, commit subjects) goes on one line and cannot make links or formatting.
 const clean = (s: string, n = 90) => { const x = s.replace(/\s+/g, " ").replace(/\[/g, "(").replace(/\]/g, ")").replace(/[`*]/g, "").trim(); return x.length > n ? x.slice(0, n - 1) + "…" : x; };
-const capped = (lines: string[], max = MAX_LINES) => (lines.length > max ? [...lines.slice(0, max), tr("more", { n: lines.length - max })] : lines);
+const capped = (lines: string[], max: number) => (lines.length > max ? [...lines.slice(0, max), tr("more", { n: lines.length - max })] : lines);
+// The boss's own command, character for character, in a code block whose fence no run of backticks inside it can close.
+const codeBlock = (text: string) => {
+  const fence = "`".repeat(Math.max(3, ...(text.match(/`+/g) ?? []).map((run) => run.length + 1)));
+  return `${fence}\n${text}\n${fence}`;
+};
 const section = (key: string, lines: string[], count?: number) =>
   `## ${tr(`section.${key}`)}${count === undefined ? "" : ` (${count})`}\n${(lines.length ? lines : [tr("none")]).map((l) => `- ${l}`).join("\n")}`;
 
@@ -65,8 +72,11 @@ async function commitsToday(repos: string[], from: number): Promise<string[] | u
 export async function buildReport(o: ReportInput): Promise<string> {
   const day = dayKey(o.now);
   const from = new Date(o.now).setHours(0, 0, 0, 0);
-  const x = o.objective;
-  const open = x && x.status !== "concluido" && x.status !== "encerrado" ? x : null;
+  const isOpen = (v: Objective) => v.status !== "concluido" && v.status !== "encerrado";
+  // the open one, or else the last one if it was finished or cancelled today
+  const last = o.objectives[o.objectives.length - 1];
+  const open = o.objectives.find(isOpen) ?? null;
+  const x = open ?? (last && dayKey(last.updated) === day ? last : null);
   const who = (k: Task) => o.name(k.owner) ?? k.owner;
   const task = (k: Task) => `#${k.id} ${clean(k.title)} — ${who(k)}`;
 
@@ -111,10 +121,15 @@ export async function buildReport(o: ReportInput): Promise<string> {
   const openLine = open ? [tr("objectiveOpen", { title: clean(open.title), why: tr(o.halt ? `why.${o.halt}` : `status.${open.status}`) })] : [];
 
   // ---- what only the boss can decide ----
-  const decisions: string[] = [];
+  const decisions: string[] = o.asks.map(({ name, request }) => {
+    const questions = Array.isArray(request.input.questions) ? (request.input.questions as Array<{ question?: unknown }>) : [];
+    const text = request.kind === "question" ? questions.map((q) => String(q?.question ?? "")).filter(Boolean).join(" / ") || request.title : request.title;
+    return tr(`decide.${request.kind}`, { name: clean(name, 30), text: clean(text, 160) });
+  });
   if (open?.status === "aguardando_aprovacao") decisions.push(tr("decide.plan", { title: clean(open.title) }));
   for (const k of unfinished) {
     if (k.needsBoss) decisions.push(tr("decide.stuck", { id: k.id, title: clean(k.title) }));
+    else if (k.status === "blocked") decisions.push(tr("decide.blocked", { id: k.id, title: clean(k.title) }));
     // a delivery of the open objective is the project manager's to check, when there is one
     else if (k.status === "review" && !(o.hasManager && open && k.objectiveId === open.id)) decisions.push(tr("decide.review", { id: k.id, title: clean(k.title) }));
   }
@@ -122,16 +137,16 @@ export async function buildReport(o: ReportInput): Promise<string> {
   const money = [tr("cost", { cost: o.spend.cost.toFixed(2) })];
   if (o.spend.codexTokens) money.push(tr("tokens", { n: o.spend.codexTokens }));
   const each = o.spend.byEmployee.filter((e) => e.today > 0).map((e) => `${clean(e.name, 30)} US$ ${e.today.toFixed(2)}`);
-  if (each.length) money.push(capped(each, 6).join(" · "));
+  if (each.length) money.push(each.join(" · "));
   if (o.capReached) money.push(tr("why.cap"));
 
   const commits = await commitsToday(o.repos, from);
   const gitLines = commits === undefined ? [tr("noGit")] : capped(commits, MAX_COMMITS);
 
-  const command = o.testCommand?.trim();
-  const testLine = !test ? tr(command ? "test.notAsked" : "test.noCommand")
-    : !command ? tr("test.noCommand")
-    : tr(test.result.verified ? "test.passed" : test.result.reason.endsWith("testTimeout") ? "test.timeout" : "test.failed", { command: clean(command, 80) });
+  const command = o.testCommand?.trim() ? o.testCommand : undefined;
+  const testLine = !command ? tr("test.noCommand")
+    : !test ? tr("test.notAsked")
+    : `${tr(test.result.verified ? "test.passed" : test.result.reason.endsWith("testTimeout") ? "test.timeout" : "test.failed")}\n${codeBlock(command)}`;
 
   // ---- tomorrow: at most three ----
   const stuck = unfinished.filter((k) => k.status === "blocked" && !k.needsBoss);
@@ -147,9 +162,9 @@ export async function buildReport(o: ReportInput): Promise<string> {
   return [
     `# ${tr("title", { date: day })}`,
     `${x ? tr("objective", { title: clean(x.title, 160), status: tr(`status.${x.status}`) }) : tr("noObjective")}\n${tr("closedAt", { time: stamp(o.now).slice(11) })}`,
-    section("done", capped(proofs), done.length),
-    section("left", [...openLine, ...capped(left)], openLine.length + unfinished.length),
-    section("decisions", capped(decisions), decisions.length),
+    section("done", proofs, done.length),
+    section("left", [...openLine, ...left], unfinished.length) /* the open objective is listed, not counted: tasks only */,
+    section("decisions", decisions, decisions.length),
     section("cost", money),
     section("git", gitLines, commits?.length),
     section("tests", [testLine]),

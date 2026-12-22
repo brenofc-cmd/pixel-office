@@ -8,7 +8,7 @@ Agente: dev-backend. Entrega 3. Depende de: 012 (mesmos arquivos). Pode rodar ju
 - O funcionário indica em `update_task`. É só indicação: quem verifica é o servidor, a cada fechamento, e o resultado não fica na tarefa
 - `commit`: `^[0-9a-f]{7,40}$`, existe, está em algum ref, data >= criação da tarefa. `execFile`, no `cwd` do dono da tarefa
 - `file`: caminho real dentro do `cwd`, não vazio, alterado depois da criação da tarefa
-- `test`: só o comando que o dono pôs em `config.json` (`offices[].testCommand`), com limite de tempo. O texto do agente é ignorado
+- `test`: só o comando do dono, lido na partida (modo global: `offices[].testCommand` do `config.json`; modo projeto: só `PIXEL_OFFICE_TEST_COMMAND`), com limite de tempo. O texto do agente é ignorado
 - Falhou, faltou ou sem comando: "não verificado" e o motivo. Diz o que foi conferido ("o commit existe"), não que o critério foi cumprido
 
 ## Arquivos permitidos

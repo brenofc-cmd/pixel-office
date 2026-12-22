@@ -470,12 +470,15 @@
       "decide": {
         "plan": "\"{title}\" planını onaylayın veya değiştirin",
         "stuck": "#{id} {title}: ne yapılacağına karar verin",
+        "blocked": "#{id} {title}: engellendi, engeli kaldırmanızı bekliyor",
+        "permission": "{name} izninizi bekliyor: {text}",
+        "question": "{name} size bir soru sordu: {text}",
         "review": "#{id} {title}: onaylayın veya geri gönderin"
       },
       "test": {
-        "passed": "`{command}` geçti",
-        "failed": "`{command}` başarısız oldu",
-        "timeout": "`{command}` süre sınırını aştı",
+        "passed": "Test komutu geçti:",
+        "failed": "Test komutu başarısız oldu:",
+        "timeout": "Test komutu süre sınırını aştı:",
         "noCommand": "Test komutu ayarlanmamış.",
         "notAsked": "Biten hiçbir görev testi istemedi."
       },
