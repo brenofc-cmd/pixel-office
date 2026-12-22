@@ -26,6 +26,15 @@ try {
   if ((await fetch(`http://127.0.0.1:${port}/api/offices/${opts.offices[0].id}/employees/${emps[0].id}/history?limit=0`)).status !== 400) throw new Error("/history accepts limit=0");
   const docs = await (await fetch(`http://127.0.0.1:${port}/api/offices/${opts.offices[0].id}/readme`)).json();
   if (!Array.isArray(docs.files) || !("readme" in docs) || docs.files.some((f) => f.includes("/"))) throw new Error("bad /readme");
+  // the objective of the day: only refusals that call no model (with a project manager present, creating one would call Claude)
+  if (emps.some((e) => e.manager)) throw new Error("smoke needs an office without a project manager");
+  const office = `http://127.0.0.1:${port}/api/offices/${opts.offices[0].id}`;
+  for (const [route, body] of [["objective", { title: "Ship it", doneWhen: "" }], ["objective/approve", {}]]) {
+    const res = await fetch(`${office}/${route}`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+    const { error } = await res.json();
+    if (res.status !== 409 || !error || error.startsWith("server.")) throw new Error(`bad refusal of /${route}: ${res.status} ${error}`);
+  }
+  if ((await (await fetch(`${office}/board`)).json()).objective !== null) throw new Error("a refused objective was saved");
   const r = await fetch(`http://127.0.0.1:${port}/api/shutdown`, { method: "POST" });
   if (!r.ok) throw new Error("shutdown failed");
   await sleep(1500);

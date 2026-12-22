@@ -29,6 +29,7 @@ import { Progress } from "./progress.js";
 import { OfficeLayout } from "./layout.js";
 import { RunLog, sessionTranscript, type RunStatus } from "./runs.js";
 import { getQuota, onQuota } from "./quota.js";
+import { Objectives, ObjectiveError, type Objective, type PlanItem } from "./objectives.js";
 import type { Spend } from "./employee.js";
 
 const R = rootFromEnv();
@@ -97,6 +98,7 @@ interface OfficeRt {
   employees: Map<string, Employee>;
   meeting?: Meeting; // the running meeting, or the one that just ended (kept until the panel is closed)
   board: Board;      // shared notebook + task list
+  objectives: Objectives; // objectives.json: the objective of the day and its plan
   ledger: Ledger;    // costs.jsonl: what every turn spent, never reset
   events: EventLog;  // events.jsonl: the activity feed
   runs: RunLog;      // runs.jsonl: one line per finished task run
@@ -211,6 +213,8 @@ function storeFor(def: OfficeDef): Store {
 
 const colleaguesOf = (o: OfficeRt) => ({
   list: () => [...o.employees.values()], board: () => o.board, launch: (k: Task, from: Employee) => launch(o, k, from),
+  planBlock: () => (o.objectives.planning ? t("server.objective.planFirst") : undefined),
+  submitPlan: (items: PlanItem[]) => { logObjective(o, o.objectives.submitPlan(items, workersOf(o)), managerOf(o)?.cfg.id); },
   capBlock: () => (capReached(o) ? capText(o) : undefined),
   discoveryBlock: () => {
     if (capReached(o)) return capText(o);
@@ -250,7 +254,7 @@ const totalCost = (o: OfficeRt) => [...o.employees.values()].reduce((a, e) => a 
 const spent = (o: OfficeRt, c: Cycle) => Math.max(0, totalCost(o) - c.costAtStart);
 const managerOf = (o: OfficeRt) => [...o.employees.values()].find((e) => e.cfg.manager);
 const quiet = (o: OfficeRt) => o.board.tasks.every((k) => k.status === "done");
-const boardPayload = (o: OfficeRt) => { const c = cycleOf(o); return { ...o.board.state(), mode: modeOf(o), budget: budgetOf(o), roundsPerDay: roundsPerDay(o), cycle: { phase: c.phase, no: c.no, spent: c.phase === "idle" ? 0 : spent(o, c), tasks: c.tasks } }; };
+const boardPayload = (o: OfficeRt) => { const c = cycleOf(o); return { ...o.board.state(), objective: o.objectives.current(), mode: modeOf(o), budget: budgetOf(o), roundsPerDay: roundsPerDay(o), cycle: { phase: c.phase, no: c.no, spent: c.phase === "idle" ? 0 : spent(o, c), tasks: c.tasks } }; };
 function saveCycle(o: OfficeRt, c: Cycle) {
   const prev = cycleOf(o);
   o.store.setMeta("_office", "cycle", c);
@@ -308,6 +312,28 @@ function launch(o: OfficeRt, k: Task, from?: Employee): "started" | "queued" | "
   return r;
 }
 
+// ---- the objective of the day (objectives.ts) ----
+const workersOf = (o: OfficeRt) => [...o.employees.values()].filter((e) => !e.cfg.manager).map((e) => e.cfg.id);
+const logObjective = (o: OfficeRt, x: Objective, by = "user") => logEvent(o, { kind: "objective", by, data: { id: x.id, title: x.title, status: x.status } });
+// Approved work begins when its prerequisites are done, its owner is free and the daily cap is not reached.
+function runObjective(o: OfficeRt) {
+  o.objectives.run(o.board, (k) => {
+    const e = o.employees.get(k.owner);
+    // (an employee whose last session ended in "error" is free too; boss messages still waiting go first)
+    return !!e && !e.busy && !e.sick && !e.inMeeting && !e.queue.length && !o.board.tasks.some((x) => x.owner === k.owner && x.status === "doing") && !capReached(o);
+  }, (k) => launch(o, k));
+}
+function askForPlan(o: OfficeRt, x: Objective) {
+  const pm = managerOf(o);
+  if (!pm) throw new ObjectiveError("noManager");
+  const people = [...o.employees.values()].filter((e) => e !== pm);
+  if (!people.length) throw new ObjectiveError("noWorkers");
+  const current = x.plan.map((it, i) => `${i + 1}. ${it.title} (${o.employees.get(it.owner)?.cfg.name ?? it.owner})`).join("\n");
+  pm.sendWhenFree(t("server.objective.ask", { title: x.title, doneWhen: x.doneWhen || "-", people: people.map((e) => `- ${e.cfg.name} (${e.cfg.role})`).join("\n") })
+    + (x.feedback ? "\n\n" + t("server.objective.askAgain", { plan: current || "-", feedback: x.feedback }) : ""),
+  () => o.objectives.open === x && x.status === "rascunho");
+}
+
 // What follows from a task changing state, without any model having to tell another one about it.
 function onTaskStatus(o: OfficeRt, k: Task, by: string) {
   const owner = o.employees.get(k.owner);
@@ -315,7 +341,11 @@ function onTaskStatus(o: OfficeRt, k: Task, by: string) {
   advanceCycle(o, { task: k });
   if (k.status === "done") for (const w of o.board.tasks) {
     // a start the boss approved goes ahead; one the office approved waits past the cap
-    if (w.status === "todo" && w.autoStart && w.after?.includes(k.id) && !o.board.waitingOn(w).length && (w.autoStart === "user" || !capReached(o))) launch(o, w, o.employees.get(w.autoStart));
+    if (w.objectiveId === undefined && w.status === "todo" && w.autoStart && w.after?.includes(k.id) && !o.board.waitingOn(w).length && (w.autoStart === "user" || !capReached(o))) launch(o, w, o.employees.get(w.autoStart));
+  }
+  if (k.objectiveId !== undefined) {
+    o.objectives.settle(o.board);
+    setImmediate(safe("objective next task", () => runObjective(o))); // not inside this event: its other listeners still log the task that just ended
   }
   const pm = managerOf(o);
   if (!pm || !owner || pm === owner || (by !== k.owner && by !== "system") || !["done", "review", "blocked"].includes(k.status)) return;
@@ -335,7 +365,8 @@ function managerNeeded(o: OfficeRt): boolean {
   const open = o.board.tasks.filter((x) => x.status !== "done");
   const running = open.some((x) => taskRunning(o, x)); // approved and queued is as good as running; a "doing" nobody works on is not
   const waiting = open.some((x) => x.status === "review" || x.status === "blocked");
-  const unstarted = open.some((x) => x.status === "todo" && !x.autoStart && x.owner !== pm.cfg.id && !o.board.waitingOn(x).length);
+  // a task of an objective is never the manager's to start: the office runs it, and a paused or dropped objective stays still
+  const unstarted = open.some((x) => x.status === "todo" && x.objectiveId === undefined && !x.autoStart && x.owner !== pm.cfg.id && !o.board.waitingOn(x).length);
   return mode === "auto" ? waiting || unstarted || (!running && pm.hasNews) : !running && (waiting || pm.hasNews);
 }
 function nudgeManager(o: OfficeRt) {
@@ -361,7 +392,7 @@ function taskRunning(o: OfficeRt, k: Task): boolean {
   const owner = o.employees.get(k.owner);
   if (!owner || (k.status !== "doing" && k.status !== "todo")) return false;
   if (owner.holdsTask(k.id)) return true;
-  if (k.status === "todo") return !!k.autoStart && o.board.waitingOn(k).length > 0;
+  if (k.status === "todo") return !!k.autoStart && (o.board.waitingOn(k).length > 0 || (k.objectiveId !== undefined && o.objectives.open?.status === "em_andamento"));
   return owner.busy && owner.currentTask === undefined;
 }
 const STUCK_TASK_MS = Number(process.env.PIXEL_OFFICE_STUCK_MS) || 5 * 60e3; // "doing", nobody holds it and its owner sits idle for this long: picked up again
@@ -394,8 +425,9 @@ function reviveTask(o: OfficeRt, k: Task, why: "restart" | "stuck") {
 // owner's queue (memory only) was forgotten. Then, every minute, the same for work that got stuck while the server ran.
 function reconcileAtStart(o: OfficeRt) {
   let changed = false;
+  o.objectives.pauseAtStart(o.board, t("server.objective.restarted"));
   for (const k of [...o.board.tasks]) {
-    if (taskRunning(o, k)) continue;
+    if (taskRunning(o, k) || (k.objectiveId !== undefined && k.objectiveId === o.objectives.open?.id)) continue; // (a paused objective waits for the boss)
     if (k.status === "doing") { reviveTask(o, k, "restart"); changed = true; }
     else if (k.status === "todo" && k.autoStart && o.employees.has(k.owner)) {
       changed = true;
@@ -454,10 +486,14 @@ function openOffice(def: OfficeDef): OfficeRt {
     employees.set(cfg.id, new Employee(cfg, store));
   }
   const board = new Board(store.dir);
-  const o: OfficeRt = { def, store, employees, board, ledger: new Ledger(store.dir), events: new EventLog(store.dir), runs: new RunLog(store.dir), openRuns: new Map(), progress: new Progress(store.dir, board.tasks), layout: new OfficeLayout(store.dir) };
+  const o: OfficeRt = { def, store, employees, board, objectives: new Objectives(store.dir), ledger: new Ledger(store.dir), events: new EventLog(store.dir), runs: new RunLog(store.dir), openRuns: new Map(), progress: new Progress(store.dir, board.tasks), layout: new OfficeLayout(store.dir) };
   offices.set(def.id, o);
   o.layout.ensure([...employees.keys()]); // a saved layout gets a desk for everybody (and remembers who sits where)
   board.on("change", safe("board change", () => broadcast({ type: "board", office: def.id, board: boardPayload(o) })));
+  o.objectives.on("change", safe("objective change", (x: Objective) => {
+    broadcast({ type: "board", office: def.id, board: boardPayload(o) });
+    if (x.status === "concluido") logObjective(o, x, "office");
+  }));
   board.on("status", safe("task status", (k: Task, _prev: TaskStatus, by: string) => onTaskStatus(o, k, by)));
   // the activity feed and the run log hear of every change to the board, whoever made it
   board.on("status", safe("task status log", (k: Task, prev: TaskStatus, by: string) => {
@@ -901,8 +937,44 @@ r.post("/board/start-all", (req: OReq, res) => {
 r.delete("/board/tasks/:id", (req: OReq, res) => {
   if (!officeOf(req)?.board.deleteTask(Number(req.params.id))) return res.status(404).json({ error: t("server.notFound") });
   officeOf(req)!.openRuns.delete(Number(req.params.id));
+  officeOf(req)!.objectives.settle(officeOf(req)!.board);
+  runObjective(officeOf(req)!);
   res.json({ ok: true });
 });
+// ---- the objective of the day: hand over, approve once, ask for a change, resume, drop ----
+const objectiveRoute = (path: string, act: (o: OfficeRt, body: Record<string, unknown>) => Objective | void) => r.post(path, (req: OReq, res) => {
+  const o = officeOf(req);
+  if (!o) return res.status(404).json({ error: t("server.notFound") });
+  try {
+    const x = act(o, (req.body ?? {}) as Record<string, unknown>);
+    if (x) logObjective(o, x);
+    res.json({ objective: o.objectives.current() });
+  } catch (err) {
+    if (!(err instanceof ObjectiveError)) throw err;
+    res.status(409).json({ error: t(`server.objective.${err.code}`, err.vars) });
+  }
+});
+objectiveRoute("/objective", (o, b) => {
+  if (!managerOf(o)) throw new ObjectiveError("noManager"); // before anything is saved
+  if (!workersOf(o).length) throw new ObjectiveError("noWorkers");
+  const x = o.objectives.create(clean(b.title, 300), clean(b.doneWhen, 2000));
+  askForPlan(o, x);
+  return x;
+});
+objectiveRoute("/objective/approve", (o) => {
+  if (o.objectives.open?.status === "aguardando_aprovacao" && capReached(o)) throw new ObjectiveError("cap", { reason: capText(o) });
+  o.objectives.approve(o.board, workersOf(o), managerOf(o)?.cfg.id ?? "user", t("server.objective.doneWhen"));
+  runObjective(o);
+  return o.objectives.open;
+});
+objectiveRoute("/objective/adjust", (o, b) => {
+  if (!managerOf(o)) throw new ObjectiveError("noManager");
+  const x = o.objectives.adjust(clean(b.text, 4000));
+  askForPlan(o, x);
+  return x;
+});
+objectiveRoute("/objective/resume", (o) => { o.objectives.resume(o.board); runObjective(o); return o.objectives.open; });
+objectiveRoute("/objective/cancel", (o) => o.objectives.cancel(o.board));
 // Past runs of a task (time, cost, how each ended) and what was said in its session.
 r.get("/board/tasks/:id/runs", (req: OReq, res) => {
   const o = officeOf(req);
@@ -939,7 +1011,7 @@ r.put("/costs/cap", (req: OReq, res) => {
   checkCap(o);
   broadcast({ type: "costs", office: o.def.id, ...costsBrief(o) });
   // the cap was raised or switched off: what waited for it may go on
-  if (was && !capReached(o)) nudgeManager(o);
+  if (was && !capReached(o)) { runObjective(o); nudgeManager(o); }
   res.json(costsPayload(o, Math.min(90, Math.max(1, Math.round(Number(req.query.days)) || 7))));
 });
 r.get("/progress", (req: OReq, res) => {
@@ -1328,6 +1400,8 @@ r.delete("/employees/:id", async (req: OReq, res) => {
   logEvent(o, { kind: "fired", emp: e.cfg.id, empName: e.cfg.name, by: "user", data: {} });
   o.store.setMeta(e.cfg.id, "unread", 0);
   // their unfinished tasks stay on the board, flagged so somebody else gets them
+  // (approvals go first: blocking one task must not start the next one of somebody who is leaving)
+  for (const k of o.board.tasks) if (k.owner === e.cfg.id && k.autoStart) o.board.markTask(k.id, { autoStart: null });
   for (const k of o.board.tasks.filter((x) => x.owner === e.cfg.id && x.status !== "done")) o.board.updateTask(k.id, { status: "blocked", note: t("server.board.ownerLeft", { name: e.cfg.name }) }, "system");
   o.employees.delete(e.cfg.id);
   o.store.setSession(e.cfg.id, undefined);
@@ -1472,6 +1546,8 @@ function wire(e: Employee) {
   onE("result", (res) => broadcast({ type: "result", office, id, ...res, model: e.model }));
   onE("status", () => broadcast({ type: "usage", office, id, context: e.context, task: e.currentTask ?? null }));
   onE("result", () => { const o = offices.get(office); if (o) setImmediate(() => advanceCycle(o, e.cfg.manager ? { managerTurn: true } : { turnEnd: true })); });
+  // whoever just got free may take the next approved task (after the turn is wrapped up, not inside it)
+  onE("status", (status) => { if (status === "idle") setImmediate(safe("objective next task", () => { const o = oOf(); if (o) runObjective(o); })); });
   onE("reset", () => {
     broadcast({ type: "history", office, id, messages: [], pending: [] });
     broadcast({ type: "result", office, id, cost: 0, durationMs: 0 });
@@ -1622,7 +1698,7 @@ server.listen(settings.port, settings.host, () => {
   for (const o of offices.values()) safe(`start log of ${o.def.id}`, () => logEvent(o, { kind: "server_start", by: "office", data: {} }))();
   // work the last run left "doing" (or queued in memory) is put right before anything else starts
   for (const o of offices.values()) safe(`stuck tasks of ${o.def.id}`, () => reconcileAtStart(o))();
-  setInterval(() => { for (const o of offices.values()) safe(`stuck check of ${o.def.id}`, () => checkStuck(o))(); }, STUCK_CHECK_MS).unref();
+  setInterval(() => { for (const o of offices.values()) safe(`stuck check of ${o.def.id}`, () => { checkStuck(o); runObjective(o); })(); }, STUCK_CHECK_MS).unref();
   // boss messages still queued when the office last stopped go out now, instead of waiting for some later event
   for (const o of offices.values()) for (const e of o.employees.values()) if (e.queue.length) safe(`queued messages of ${e.cfg.id}`, () => e.poke())();
   if (process.env.PIXEL_OFFICE_OPEN === "1") {

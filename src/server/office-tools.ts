@@ -6,6 +6,7 @@ import { slug } from "./agents.js";
 import fs from "node:fs";
 import { writeFileAtomicSync } from "./fsutil.js";
 import { t } from "./runtime.js";
+import { ObjectiveError, type PlanItem } from "./objectives.js";
 
 export interface Colleagues {
   list(): Employee[];
@@ -16,12 +17,14 @@ export interface Colleagues {
   discoveryBlock(): string | undefined;
   autoMoveBlock(): string | undefined;
   countDiscovery(): void;
+  planBlock(): string | undefined; // an objective is being planned or waits for the boss: the manager puts nothing in motion
+  submitPlan(items: PlanItem[]): void; // throws ObjectiveError
   capBlock(): string | undefined; // past the office's daily cap: nothing is started by anyone but the boss
   gatewayUrl(self: Employee, id: string): string; // where an employee's session reaches an integration (the gateway adds the credentials)
   mcpUrl(self: Employee): string; // where an engine that is a separate program reaches this employee's office tools
 }
 
-export const OFFICE_TOOLS = ["remember", "propose_idea", "list_ideas", "promote_idea", "review_idea", "edit_idea", "list_colleagues", "message_colleague", "raise_hand", "share_note", "read_notes", "edit_note", "delete_note", "list_tasks", "update_task", "assign_task", "start_task", "colleague_activity"].map((n) => `mcp__office__${n}`);
+export const OFFICE_TOOLS = ["remember", "submit_plan", "propose_idea", "list_ideas", "promote_idea", "review_idea", "edit_idea", "list_colleagues", "message_colleague", "raise_hand", "share_note", "read_notes", "edit_note", "delete_note", "list_tasks", "update_task", "assign_task", "start_task", "colleague_activity"].map((n) => `mcp__office__${n}`);
 
 const text = (s: string, isError = false) => ({ content: [{ type: "text" as const, text: s }], ...(isError ? { isError: true } : {}) });
 
@@ -53,7 +56,27 @@ export function officeToolDefs(self: Employee, colleagues: Colleagues) {
   };
   const taskLine = (k: Task) => `#${k.id} [${k.status}] ${k.title} — ${nameOf(k.owner)}${k.after?.length ? ` (${t("server.board.afterTag")} ${k.after.map((d) => "#" + d).join(", ")})` : ""}${k.notes.length ? ` (${t("server.board.lastNote")}: ${k.notes[k.notes.length - 1].text.slice(0, 160)})` : ""}`;
   const notManager = () => text(t("server.board.managerOnly"), true);
+  const planBlock = () => { const no = self.cfg.manager ? colleagues.planBlock() : undefined; return no ? text(no, true) : undefined; };
   return [
+      // The manager's answer to the objective of the day. It only proposes: tasks appear on the board when the boss approves.
+      tool("submit_plan", t("server.objective.submitDesc"), {
+        tasks: z.array(z.object({
+          title: z.string().describe(t("server.board.taskTitleDesc")),
+          detail: z.string().describe(t("server.board.taskDetailDesc")),
+          owner: z.string().describe(t("server.office.toDesc")),
+          done_when: z.string().describe(t("server.objective.doneWhenDesc")),
+          after: z.array(z.number()).optional().describe(t("server.objective.afterDesc")),
+        })),
+      }, async ({ tasks }) => {
+        if (!self.cfg.manager) return notManager();
+        try {
+          colleagues.submitPlan(tasks.map((k) => ({ title: k.title, detail: k.detail, owner: find(k.owner)?.cfg.id ?? k.owner, doneWhen: k.done_when, after: k.after ?? [] })));
+          return text(t("server.objective.submitted"));
+        } catch (err) {
+          if (err instanceof ObjectiveError) return text(t(`server.objective.${err.code}`, err.vars), true);
+          throw err;
+        }
+      }),
       tool("list_colleagues", t("server.office.listDesc"), {}, async () => {
         const rows = others().map((e) => `- ${e.cfg.name} (${e.cfg.role}) — ${e.status}`);
         return text(rows.length ? rows.join("\n") : t("server.office.none"));
@@ -215,6 +238,8 @@ export function officeToolDefs(self: Employee, colleagues: Colleagues) {
         after: z.array(z.number()).optional().describe(t("server.board.afterDesc")),
       }, async ({ id, to, detail, start_now, needs_review, after }) => {
         if (!self.cfg.manager) return notManager();
+        const wait = planBlock();
+        if (wait) return wait;
         const target = find(to) ?? (slug(to) === self.cfg.id || slug(to) === slug(self.cfg.name) ? self : undefined);
         if (!target) return text(t("server.office.notFound", { name: to, list: others().map((e) => e.cfg.name).join(", ") }), true);
         const no = colleagues.autoMoveBlock();
@@ -263,6 +288,8 @@ export function officeToolDefs(self: Employee, colleagues: Colleagues) {
         discovery: z.boolean().optional().describe(t("server.cycle.discoveryDesc")),
       }, async ({ to, title, detail, start_now, needs_review, after, discovery }) => {
         if (!self.cfg.manager) return notManager();
+        const wait = planBlock();
+        if (wait) return wait;
         if (discovery) { const no = colleagues.discoveryBlock(); if (no) return text(no, true); }
         const target = find(to) ?? (slug(to) === self.cfg.id || slug(to) === slug(self.cfg.name) ? self : undefined);
         if (!target) return text(t("server.office.notFound", { name: to, list: others().map((e) => e.cfg.name).join(", ") }), true);
@@ -275,6 +302,8 @@ export function officeToolDefs(self: Employee, colleagues: Colleagues) {
       // Nobody starts a task on their own: the owner gets it only when the manager (or the boss) says go.
       tool("start_task", t("server.board.startDesc"), { ids: z.array(z.number()).describe(t("server.board.startIdsDesc")) }, async ({ ids }) => {
         if (!self.cfg.manager) return notManager();
+        const wait = planBlock();
+        if (wait) return wait;
         const out: string[] = [];
         for (const id of ids) {
           const k = board().tasks.find((x) => x.id === id);
@@ -313,6 +342,8 @@ export function officeToolDefs(self: Employee, colleagues: Colleagues) {
           wait_for_reply: z.boolean().optional().describe(t("server.office.waitDesc")),
         },
         async ({ to, message, wait_for_reply }) => {
+          const wait = planBlock();
+          if (wait) return wait;
           const target = find(to);
           if (!target) return text(t("server.office.notFound", { name: to, list: others().map((e) => e.cfg.name).join(", ") }), true);
           self.note(t("server.forwarded", { name: target.cfg.name, text: message }));

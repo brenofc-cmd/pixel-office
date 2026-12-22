@@ -19,6 +19,8 @@ export interface Task {
   after?: number[];   // tasks that must be done before this one can start
   autoStart?: string; // a start was approved (by this employee id or "user") while prerequisites were open: it begins by itself once they are done
   session?: string;   // the Claude session this task runs in, so a task sent back from review continues where it stopped
+  objectiveId?: number; // the objective of the day it belongs to (objectives.ts)
+  doneWhen?: string;   // how to tell it is finished, as approved with the plan
   kind?: "discovery"; // research only: looks, compares, proposes ideas; changes nothing in the project
 }
 
@@ -220,10 +222,10 @@ export class Board extends EventEmitter {
   }
 
   // ---- tasks ----
-  addTask(owner: string, title: string, detail: string, createdBy: string, review = false, after: number[] = [], kind?: "discovery"): Task {
+  addTask(owner: string, title: string, detail: string, createdBy: string, review = false, after: number[] = [], kind?: "discovery", extra: { objectiveId?: number; doneWhen?: string } = {}): Task {
     const now = Date.now();
     const deps = [...new Set(after)].filter((id) => this.data.tasks.some((x) => x.id === id));
-    const task: Task = { id: this.data.nextTask++, title: title.trim().slice(0, 160), detail: detail.trim().slice(0, 8000), owner, status: "todo", createdBy, created: now, updated: now, notes: [], ...(review ? { review: true } : {}), ...(deps.length ? { after: deps } : {}), ...(kind ? { kind } : {}) };
+    const task: Task = { id: this.data.nextTask++, title: title.trim().slice(0, 160), detail: detail.trim().slice(0, 8000), owner, status: "todo", createdBy, created: now, updated: now, notes: [], ...(review ? { review: true } : {}), ...(deps.length ? { after: deps } : {}), ...(kind ? { kind } : {}), ...extra };
     this.data.tasks.push(task);
     this.save();
     this.emit("added", task);

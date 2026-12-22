@@ -572,6 +572,7 @@ export class Employee extends EventEmitter {
   // A message from the office itself. Never dropped into a running turn: it waits until this employee is free.
   // `still` is asked again at the moment of delivery: a call that was overtaken by events is dropped instead of costing a turn.
   sendWhenFree(text: string, still?: () => boolean) {
+    this.autoQueue = this.autoQueue.filter((m) => !m.still || m.still()); // a call overtaken by events must not swallow a new one with the same words
     if (!this.autoQueue.some((m) => m.text === text)) this.autoQueue.push({ text, still }); // the same call twice is one call
     if (!this.busy && !this.sick && !this.inMeeting && this.taskId === undefined && !this.side) this.afterTurn();
   }
