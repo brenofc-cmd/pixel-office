@@ -562,6 +562,8 @@
       "subOf": "{name} oturumunun alt ajanı",
       "project": "Proje: {name}",
       "stateSince": "{time} itibarıyla {state}",
+      "minutes": "{n} dk",
+      "hours": "{n} sa",
       "more": "+{n} ziyaretçi",
       "more_one": "+{n} ziyaretçi",
       "hiddenTitle": "{n} ziyaretçi daha",

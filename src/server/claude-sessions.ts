@@ -92,34 +92,37 @@ async function subagentsOf(sessions: Session[], now: number): Promise<Array<Omit
 }
 
 // Keeps what was last seen of each visitor, so `since` is the last change of state. Two reads never run at once.
-export function createVisitorReader({ timeoutMs = TIMEOUT_MS } = {}): () => Promise<Snapshot> {
-  let known = new Map<string, { state: Visitor["state"]; since: number }>();
+// With nothing seen before (first read, after a failure or forget()), a session's `since` is 0: unknown.
+export function createVisitorReader({ timeoutMs = TIMEOUT_MS } = {}) {
+  let known: Map<string, { state: Visitor["state"]; since: number }> | undefined;
+  const forget = () => { known = undefined; };
+  const failed = (reason: Snapshot["reason"]) => { forget(); return empty(reason); };
   let running: Promise<Snapshot> | undefined;
 
   async function read(): Promise<Snapshot> {
     const run = await runCommand(timeoutMs);
-    if ("reason" in run) return empty(run.reason);
+    if ("reason" in run) return failed(run.reason);
     const all = parseSessions(run.out);
-    if (!all) return empty("format");
+    if (!all) return failed("format");
     const sessions = all.filter((s) => !officeSessions.has(s.id)); // the employees are already in the office
     const now = Date.now();
     const subagents = await subagentsOf(sessions, now);
-    const next: typeof known = new Map();
+    const next: NonNullable<typeof known> = new Map();
     const since = (id: string, state: Visitor["state"], first: number) => {
-      const old = known.get(id);
+      const old = known?.get(id);
       const at = !old ? first : old.state === state ? old.since : now;
       next.set(id, { state, since: at });
       return at;
     };
     const list: Visitor[] = [
-      ...sessions.map((s): Visitor => ({ id: s.id, kind: "session", name: s.name, project: s.project, state: s.state, since: since(s.id, s.state, s.startedAt ?? now) })),
+      ...sessions.map((s): Visitor => ({ id: s.id, kind: "session", name: s.name, project: s.project, state: s.state, since: since(s.id, s.state, known ? s.startedAt ?? now : 0) })),
       ...subagents.map(({ seen, ...a }): Visitor => ({ ...a, since: since(a.id, a.state, seen) })),
     ];
     known = next;
     return { list: list.sort((a, b) => (a.id < b.id ? -1 : 1)), reason: null }; // stable order: "changed" means changed
   }
 
-  return () => (running ??= read().catch(() => empty("failed")).finally(() => { running = undefined; }));
+  return Object.assign(() => (running ??= read().catch(() => failed("failed")).finally(() => { running = undefined; })), { forget });
 }
 
 export interface VisitorWatcherOptions {
@@ -143,14 +146,17 @@ export function watchVisitors({ hasClients, enabled, send, everyMs = EVERY_MS }:
   };
   const tick = async () => {
     clearTimeout(timer);
-    if (busy || stopped || !hasClients()) return;
+    if (busy || stopped) return;
+    if (!hasClients()) return read.forget(); // nobody is watching: changes from now on are not seen
     busy = true;
     try {
+      if (!enabled()) read.forget();
       const next = enabled() ? await read() : empty("off");
       if (!stopped) publish(enabled() ? next : empty("off"));
     } catch { /* a screen that failed to receive must not stop the loop */ }
     busy = false;
-    if (!stopped && hasClients()) timer = setTimeout(tick, everyMs).unref();
+    if (!hasClients()) read.forget();
+    else if (!stopped) timer = setTimeout(tick, everyMs).unref();
   };
 
   return {
