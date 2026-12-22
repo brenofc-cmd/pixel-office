@@ -12,7 +12,7 @@ Atualizado em: 2026-12-22
 
 ## Em andamento
 
-- Entrega 1B, branch `entrega-1b-agentes-claude-code`. Começa pela 007.
+- Entrega 1B, branch `entrega-1b-agentes-claude-code`. 007 feita (contrato da 007 a 009 no arquivo dela). Segue a 008.
 
 ## Próximo passo
 

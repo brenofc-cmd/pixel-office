@@ -14,7 +14,8 @@ Arquivo novo `src/server/claude-sessions.ts` que descobre quem está trabalhando
 
 ## Arquivos permitidos
 
-`src/server/claude-sessions.ts` (novo), `scripts/test-claude-sessions.mjs` (novo), `package.json` (só a linha `test`).
+`src/server/claude-sessions.ts` (novo), `scripts/test-claude-sessions.mjs` (novo), `package.json` (só a linha `test`),
+`src/server/employee.ts` (só registrar o id da sessão, item 2 do contrato).
 
 ## Critério de pronto
 
@@ -25,3 +26,30 @@ Arquivo novo `src/server/claude-sessions.ts` que descobre quem está trabalhando
 ## Como testar
 
 `npm test`, com comando e pasta falsos. Uma leitura real nesta máquina, mostrando só quantidade e estados.
+
+## Contrato (dev-arquiteto, vale para 007, 008 e 009; H = hipótese)
+
+1. Tipos: `Visitor { id; kind: "session"|"subagent"; parentId?; name; description?; project; state: "working"|"waiting"|"idle"; since: number }`
+   e `Snapshot { list: Visitor[]; reason: null|"off"|"missing"|"failed"|"format" }`. `id` é o sessionId ou `sessionId/agent-xxx`.
+   `busy/waiting/idle` viram `working/waiting/idle`; outro valor vira `idle`. `since`: última troca de estado vista (na primeira vez,
+   `startedAt` ou a data do meta).
+   Mensagem `{type:"visitors", ...Snapshot}` e campo `visitors` no `init`. Global, não por escritório. Sem rota nova.
+   Envia só se mudou. `setTimeout` encadeado de 3 s, só com cliente conectado; conexão dispara leitura já. Desligado: não lê nada,
+   envia uma vez lista vazia com `"off"`. Chave `visitors` nas configurações, ligada por padrão, checkbox `data-key="visitors"`.
+2. Funcionários ficam fora: `export const officeSessions = new Set<string>()` em `employee.ts`, preenchido na mensagem `init` do SDK.
+   O leitor ignora esses ids e os subagentes deles. Não filtrar por pasta: esconderia sessão do dono.
+   H: não se sabe se sessões do SDK aparecem no comando. A 007 confere na leitura real.
+3. Subagente ativo: `finished !== true`, sessão mãe viva, e data do `agent-xxx.jsonl` vizinho (só `stat`, nunca abrir) depois do início
+   da sessão e há menos de 10 min. Sem `.jsonl`, usar a data do meta. Estado sempre `working`.
+   Procurar em `<dir>/projects/*/<sessionId>/subagents`.
+4. Mundo (009): visitantes em pontos livres e alcançáveis, fora de móveis, portas e entrada; lounge, depois arquivo, depois o resto.
+   Subagente no ponto livre mais próximo da mãe. Parados no lugar, fora de `emps`, sem bloquear caminho nem ocupar mesa. Recalcular quando
+   `office.scene` mudar. Máximo 12: quem espera, depois sessões, depois subagentes; o resto em "+N" no lounge. Escondidos no editor.
+   Encaixe em `office.js`: `items(t)` e `overlay(t)` no desenho; clique e hover só se nenhum funcionário for achado.
+   `drawPerson` com transparência e anel tracejado. Recriar etiquetas se `setEmployees` as apagar.
+5. Testes: `PIXEL_OFFICE_CLAUDE_BIN` (se `.mjs`, roda com `process.execPath`) e `PIXEL_OFFICE_CLAUDE_DIR` (padrão `CLAUDE_CONFIG_DIR` ou
+   `~/.claude`), lidas a cada ciclo.
+6. Privacidade: do comando, só `sessionId, cwd, name, status, startedAt`; do meta, só `agentType, description, finished`. Vai à tela `name` (40),
+   `description` (80) e `basename(cwd)`. Nunca abrir `.jsonl`, enviar `waitingFor` ou caminho completo, nem gravar em disco. Não registrar
+   saída do comando nem texto de erro de JSON: só o `reason`. Na tela, `textContent`.
+7. Windows: `execFile` sem shell, `windowsHide`, limite de 10 s e de 1 MB. `ENOENT` vira `missing`; erro ou demora, `failed`; formato, `format`.

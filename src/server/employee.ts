@@ -29,6 +29,9 @@ import type { CostKind } from "./ledger.js";
 
 export type Status = "idle" | "working" | "waiting" | "error" | "sick";
 
+// Claude sessions opened by the office itself: claude-sessions.ts does not show them again as visitors.
+export const officeSessions = new Set<string>();
+
 export interface EmployeeConfig {
   id: string;
   officeId: string;
@@ -1026,6 +1029,7 @@ export class Employee extends EventEmitter {
       case "system":
         if (m.subtype === "init") {
           this.model = m.model;
+          officeSessions.add(m.session_id);
           const taskId = taskOf(key);
           if (taskId !== undefined) this.colleagues?.board().markTask(taskId, { session: m.session_id });
           else if (key === "chat") { this.sessionId = m.session_id; this.store.setSession(this.cfg.id, m.session_id); }

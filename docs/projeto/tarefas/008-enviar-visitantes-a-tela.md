@@ -9,7 +9,10 @@ Agente: dev-backend. Depende de: 007.
 
 ## Arquivos permitidos
 
-`src/server/claude-sessions.ts`, `src/server/index.ts` e `config.ts` (só o encaixe), `locales/`, `scripts/smoke.mjs`.
+`src/server/claude-sessions.ts`, `src/server/index.ts` e `config.ts` (só o encaixe), `locales/`, `scripts/smoke.mjs`,
+`web/index.html` (só a caixa de seleção nas configurações).
+
+Contrato: no arquivo da 007.
 
 ## Critério de pronto
 
