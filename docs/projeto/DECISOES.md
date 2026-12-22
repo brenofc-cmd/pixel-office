@@ -10,6 +10,8 @@ Uma linha por decisão, com data e motivo.
 | 2026-12-22 | Corrigir os testes no Windows antes de tudo (tarefa 001) | Sem testes rodando, o qa não pode aprovar nada |
 | 2026-12-22 | Agentes de desenvolvimento com prefixo `dev-`; `ceo` virou `dev-lider` | CEO e funcionários são do produto. O prefixo separa os dois e evita que o escritório sobrescreva um agente de mesmo nome |
 | 2026-12-22 | Novo agente `dev-jogo`, separado do `dev-frontend` | Ver os agentes trabalhando é o centro do produto, e `web/office.js` pede cuidado próprio |
+| 2026-12-22 | O escritório também mostra os agentes do Claude Code, só para acompanhar (Entrega 1B) | Pedido do dono: o produto serve para ele ver seus agentes trabalhando |
+| 2026-12-22 | Sessões vêm de `claude agents --json`; subagentes, dos arquivos `subagents/*.meta.json` da sessão | O comando é a forma oficial de ler o estado, mas não lista subagentes. Nenhum dos dois exige mudar a configuração do Claude Code |
 
 ## Entrega 1 (aprovadas pelo dono em 2026-12-22)
 
@@ -27,3 +29,5 @@ Uma linha por decisão, com data e motivo.
 - `quota.ts` guarda a cota só em memória: some ao reiniciar, até um agente responder de novo.
 - `check-locales.mjs` falha se um idioma não tiver todas as chaves do inglês. Um `pt.json` parcial exige mudar essa verificação na Entrega 3.
 - `bypassPermissions` ainda é uma opção de permissão dos funcionários (`src/server/index.ts:530`) e `HOST` pode tirar o servidor de 127.0.0.1 (`src/server/config.ts:146`).
+- `claude agents --json` traz `pid, cwd, kind, startedAt, sessionId, name, status` (`busy`, `waiting`, `idle`) e, quando espera, `waitingFor`. Conferido nesta máquina com a versão 2.1.355.
+- Os `.meta.json` de subagente trazem `agentType, description, model, finished`, entre outros. Formato não documentado: pode mudar em uma atualização.
