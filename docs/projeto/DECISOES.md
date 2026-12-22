@@ -31,3 +31,10 @@ Uma linha por decisão, com data e motivo.
 - `bypassPermissions` ainda é uma opção de permissão dos funcionários (`src/server/index.ts:530`) e `HOST` pode tirar o servidor de 127.0.0.1 (`src/server/config.ts:146`).
 - `claude agents --json` traz `pid, cwd, kind, startedAt, sessionId, name, status` (`busy`, `waiting`, `idle`) e, quando espera, `waitingFor`. Conferido nesta máquina com a versão 2.1.355.
 - Os `.meta.json` de subagente trazem `agentType, description, model, finished`, entre outros. Formato não documentado: pode mudar em uma atualização.
+
+## Durante a execução
+
+| Data | Decisão | Motivo |
+|---|---|---|
+| 2026-12-22 | Entregas seguidas, sem ok entre elas | Pedido do dono |
+| 2026-12-22 | Teste de tela próprio (`scripts/lib/browser.mjs`), no Chrome ou Edge já instalado, fora do `npm test` | O critério das entregas é o que o dono vê e clica. Evita dependência nova |
