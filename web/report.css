@@ -1,0 +1,36 @@
+/* Close the day: the button in the top bar and its window (report.js) */
+.rep-card { width: min(860px, 96vw); height: min(680px, 88vh); display: flex; flex-direction: column; overflow: hidden; overflow-wrap: anywhere; }
+.rep-card .modal-head { flex: none; }
+#reportBody { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 12px; }
+.rep-note { flex: none; padding: 8px 12px; border: 1px solid var(--working); border-radius: 10px; font-size: 12px; line-height: 1.5; }
+.rep-cols { flex: 1; min-height: 0; display: grid; grid-template-columns: 160px minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); gap: 16px; }
+.rep-cols.solo { grid-template-columns: minmax(0, 1fr); }
+.rep-days { display: flex; flex-direction: column; gap: 4px; overflow: auto; padding-right: 10px; border-right: 1px solid var(--line); }
+.rep-card .rep-days h3 { margin: 0 0 6px; }
+.rep-date { flex: none; text-align: left; background: none; border: 1px solid transparent; border-radius: 8px; padding: 6px 8px; color: var(--text); font: inherit; font-size: 12px; cursor: pointer; }
+.rep-date:hover:not(:disabled) { border-color: var(--line); }
+.rep-date.on { border-color: var(--accent); color: var(--accent); background: var(--bg); }
+.rep-date:disabled { opacity: .5; cursor: default; }
+.rep-date small { color: var(--muted); }
+.rep-main { overflow: auto; min-width: 0; }
+.rep-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; }
+.rep-actions small { font-size: 12px; }
+.rep-state { display: grid; justify-items: center; gap: 8px; text-align: center; padding: 48px 8px; line-height: 1.6; }
+.rep-ico { font-size: 28px; }
+.rep-error { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; padding: 10px 12px; border: 1px solid var(--error); border-radius: 10px; color: var(--error); line-height: 1.5; }
+.rep-card .rep-day { margin: 18px 0 8px; }
+.rep-text { padding: 4px 14px; background: var(--bg); border: 1px solid var(--line); border-radius: 10px; font-size: 13px; line-height: 1.6; }
+.rep-card .rep-text h3, .rep-card .rep-text h4 { margin: 14px 0 6px; color: var(--accent); }
+.rep-card .rep-text h3:first-child { color: var(--text); text-transform: none; letter-spacing: 0; font-size: 15px; }
+.rep-text p { margin: 4px 0; }
+.rep-text ul, .rep-text ol { margin: 4px 0; padding-left: 20px; }
+.rep-text pre { white-space: pre-wrap; }
+@media (max-width: 620px) {
+  .rep-cols { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }
+  .rep-cols.solo { grid-template-rows: minmax(0, 1fr); }
+  .rep-days { flex-direction: row; align-items: center; border-right: 0; border-bottom: 1px solid var(--line); padding: 0 0 8px; }
+  .rep-card .rep-days h3 { display: none; }
+  .rep-date { white-space: nowrap; }
+}
+.rep-main, .rep-days { scrollbar-color: var(--line) transparent; }
+.rep-text br { display: none; }

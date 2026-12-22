@@ -14,6 +14,7 @@
   <link rel="stylesheet" href="boardui.css" />
   <link rel="stylesheet" href="select.css" />
   <link rel="stylesheet" href="objective.css" />
+  <link rel="stylesheet" href="report.css" />
 </head>
 <body>
   <header class="topbar">
@@ -54,6 +55,7 @@
     <button class="btn small" id="btnObjective" type="button" data-i18n-title="ui.objective.tip"><span>🎯</span> <span class="obj-btn-label" data-i18n="ui.objective.button"></span><span class="badge" id="objectiveBadge" hidden>!</span></button>
     <button class="btn small" id="btnBoard" data-i18n-title="ui.board.buttonTip"><span>📋</span> <span data-i18n="ui.board.button"></span><span class="badge" id="boardBadge" hidden></span></button>
     <button class="btn small" id="btnMeeting" data-i18n-title="ui.meeting.buttonTip"><span>👥</span> <span data-i18n="ui.meeting.button"></span></button>
+    <button class="btn small" id="btnReport" type="button" data-i18n-title="ui.report.tip" data-i18n-aria="ui.report.button"><span>🌙</span> <span data-i18n="ui.report.button"></span></button>
     <a class="btn primary small" id="hireLink" href="hire.html" data-i18n="ui.hireButton">+ Hire</a>
     <div class="clock" id="clock">--:--</div>
   </header>
@@ -242,6 +244,12 @@
     </div>
   </div>
 
+  <div class="modal" id="reportModal" hidden>
+    <div class="modal-card rep-card">
+      <div class="modal-head"><h2 data-i18n="ui.report.title"></h2><button class="icon-btn" id="reportClose" data-i18n-title="ui.report.dismiss" data-i18n-aria="ui.report.dismiss">×</button></div>
+      <div id="reportBody"></div>
+    </div>
+  </div>
   <div class="modal" id="settingsModal" hidden>
     <div class="modal-card settings-card">
       <div class="modal-head">
@@ -379,6 +387,7 @@
   <script src="costs.js"></script>
   <script src="progress.js"></script>
   <script src="objective.js"></script>
+  <script src="report.js"></script>
   <script src="status.js"></script>
   <script src="settings.js"></script>
   <script src="guide.js"></script>
