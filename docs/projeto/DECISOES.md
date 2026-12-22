@@ -41,3 +41,6 @@ Uma linha por decisão, com data e motivo.
 | 2026-12-22 | Agentes em paralelo, liberado pelo dono, só em arquivos que não se cruzam. O `dev-qa` confere uma cópia congelada do índice do git | Pedido do dono, para acelerar. Consome a cota mais rápido |
 | 2026-12-22 | O CEO revisa cada tarefa do plano, usando a etapa `review` que o quadro já tem | Pedido do dono: o CEO ordena tudo e garante que foi feito direito. Custa um turno do CEO por revisão |
 | 2026-12-22 | A revisão do CEO não substitui a prova da Entrega 3 | O CEO também é um modelo e pode errar; commit, arquivo e teste são verificados pelo servidor |
+| 2026-12-22 | Claude simulado por `PIXEL_OFFICE_SDK_EXECUTABLE`, só para teste | Testar pausa e parada sem gastar cota |
+| 2026-12-22 | Prova por teste só roda o comando que o dono puser em `config.json` | O servidor executa sem perguntar: não pode vir de um agente. Sem comando, sai "não verificado" |
+| 2026-12-22 | Não havia rota de pausar: `pausado` só nascia no reinício | Achado do `dev-arquiteto`; a 014 cria |

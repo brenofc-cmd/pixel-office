@@ -34,7 +34,7 @@ Tarefas: 007 a 010 em [tarefas/](tarefas/).
 
 **Pronto quando:** sem abrir nenhum chat, o dono sabe quem faz o quê, o que travou e quanto gastou. Nenhuma tarefa do plano fecha sem a revisão do CEO.
 
-Tarefas: a definir no início da entrega.
+Tarefas: 012 a 016 em [tarefas/](tarefas/).
 
 ## Entrega 3: Fechar o dia (`entrega-3-fechar-o-dia`)
 
@@ -46,7 +46,7 @@ Tarefas: a definir no início da entrega.
 
 **Pronto quando:** o dono fecha o dia e o relatório bate com o git e com o quadro.
 
-Tarefas: a definir no início da entrega.
+Tarefas: 017 a 021 em [tarefas/](tarefas/).
 
 ## Fora do escopo
 
