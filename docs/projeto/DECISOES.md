@@ -1,0 +1,27 @@
+# Decisões
+
+Uma linha por decisão, com data e motivo.
+
+| Data | Decisão | Motivo |
+|---|---|---|
+| 2026-12-22 | `CLAUDE_CODE_FORK_SUBAGENT=0` em `.claude/settings.json` | Sem isso o Claude Code roda subagentes em segundo plano e o CEO não consegue esperar um terminar |
+| 2026-12-22 | `disableBypassPermissionsMode: "disable"` em `.claude/settings.json` | Faz valer a regra "nunca usar bypassPermissions" nas sessões do Claude Code |
+| 2026-12-22 | O commit de cada tarefa é feito pelo CEO, depois do APROVADO do qa | Garante um commit por tarefa aprovada; backend e frontend não fazem commit |
+| 2026-12-22 | Corrigir os testes no Windows antes de tudo (tarefa 001) | Sem testes rodando, o qa não pode aprovar nada |
+
+## Entrega 1 (aprovadas pelo dono em 2026-12-22)
+
+| Data | Decisão | Motivo |
+|---|---|---|
+| 2026-12-22 | O plano fica guardado no objetivo e só vira tarefa do quadro na aprovação | No modo autônomo, tarefa parada no quadro acorda o gerente, que pode iniciá-la sem aprovação |
+| 2026-12-22 | Objetivos em arquivo próprio, `objectives.json`, ao lado de `board.json` | O quadro antigo continua abrindo sem conversão |
+| 2026-12-22 | O teto de gasto também segura as próximas tarefas de um plano já aprovado | Hoje não segura: tarefa aprovada pelo dono segue com o teto atingido |
+
+## Fatos do código (lidos em 2026-12-22, commit `b7b84f2`)
+
+- O teto de gasto só impede o que o escritório inicia sozinho. Não segura o que o dono iniciou nem interrompe turno em andamento (`src/server/index.ts:318`).
+- `after` só bloqueia o início. Dependência circular é recusada apenas na rota de edição da tela (`src/server/index.ts:877`); `Board.updateTask` não verifica.
+- A tarefa não tem campo de prova nem critério de pronto. A Entrega 3 precisa criar o de prova.
+- `quota.ts` guarda a cota só em memória: some ao reiniciar, até um agente responder de novo.
+- `check-locales.mjs` falha se um idioma não tiver todas as chaves do inglês. Um `pt.json` parcial exige mudar essa verificação na Entrega 3.
+- `bypassPermissions` ainda é uma opção de permissão dos funcionários (`src/server/index.ts:530`) e `HOST` pode tirar o servidor de 127.0.0.1 (`src/server/config.ts:146`).
