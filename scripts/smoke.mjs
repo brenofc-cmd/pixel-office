@@ -3,9 +3,19 @@ import { spawn } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import WebSocket from "ws";
 const home = process.env.PIXEL_OFFICE_HOME || fs.mkdtempSync(path.join(os.tmpdir(), "po-smoke-"));
 const port = 4700 + Math.floor(Math.random() * 200);
-const child = spawn(process.execPath, [path.resolve(import.meta.dirname, "..", "bin", "pixel-office.js"), "--global", "--no-open", "--port", String(port)], { env: { ...process.env, PIXEL_OFFICE_HOME: home, PIXEL_OFFICE_SAMPLES: "1" }, stdio: ["ignore", "pipe", "pipe"] });
+// visitors: a fake `claude` command (it notes every call) and an empty Claude folder, never the real ones
+const fake = fs.mkdtempSync(path.join(os.tmpdir(), "po-smoke-claude-"));
+const calls = path.join(fake, "calls.txt");
+const bin = path.join(fake, "claude.mjs");
+fs.writeFileSync(bin, `import fs from "node:fs";
+fs.appendFileSync(${JSON.stringify(calls)}, "x");
+console.log(JSON.stringify([{ sessionId: "smoke-session", cwd: "/work/demo", name: "outside", status: "busy", startedAt: 1 }]));
+`);
+const callCount = () => (fs.existsSync(calls) ? fs.readFileSync(calls, "utf8").length : 0);
+const child = spawn(process.execPath, [path.resolve(import.meta.dirname, "..", "bin", "pixel-office.js"), "--global", "--no-open", "--port", String(port)], { env: { ...process.env, PIXEL_OFFICE_HOME: home, PIXEL_OFFICE_SAMPLES: "1", PIXEL_OFFICE_CLAUDE_BIN: bin, PIXEL_OFFICE_CLAUDE_DIR: fake }, stdio: ["ignore", "pipe", "pipe"] });
 let log = "";
 child.stdout.on("data", (d) => { log += d; });
 child.stderr.on("data", (d) => { log += d; });
@@ -35,6 +45,44 @@ try {
     if (res.status !== 409 || !error || error.startsWith("server.")) throw new Error(`bad refusal of /${route}: ${res.status} ${error}`);
   }
   if ((await (await fetch(`${office}/board`)).json()).objective !== null) throw new Error("a refused objective was saved");
+  // visitors: nothing runs without a screen; a screen gets the list; switched off, nothing is read
+  await sleep(1000);
+  if (callCount() !== 0) throw new Error("the claude command ran with no screen open");
+  const open = async () => {
+    const got = [];
+    const ws = new WebSocket(`ws://127.0.0.1:${port}`);
+    ws.on("message", (d) => { const m = JSON.parse(d); if (m.type === "init" || m.type === "visitors") got.push(m); });
+    await new Promise((res, rej) => { ws.once("open", res); ws.once("error", rej); });
+    return { ws, got };
+  };
+  const until = async (test, what) => { for (let i = 0; i < 50; i++) { if (test()) return; await sleep(100); } throw new Error(what); };
+  const setVisitors = async (on) => {
+    const res = await fetch(`http://127.0.0.1:${port}/api/settings`, { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify({ visitors: on }) });
+    if (!res.ok || (await res.json()).visitors !== on) throw new Error("visitors setting not saved");
+  };
+  const screen = await open();
+  await until(() => screen.got.some((m) => m.type === "visitors" && m.reason === null && m.list[0]?.id === "smoke-session"), "no visitors message");
+  if (!screen.got[0].visitors || !Array.isArray(screen.got[0].visitors.list)) throw new Error("init has no visitors");
+  await sleep(3500);
+  if (callCount() < 2) throw new Error("visitors are not read again");
+  if (screen.got.filter((m) => m.type === "visitors").length !== 1) throw new Error("unchanged visitors were sent again");
+  await setVisitors(false);
+  await until(() => screen.got.some((m) => m.type === "visitors" && m.reason === "off" && !m.list.length), "no 'off' message");
+  await sleep(500);
+  let before = callCount();
+  await sleep(3500);
+  if (callCount() !== before) throw new Error("visitors off, but the claude command still runs");
+  const second = await open();
+  await until(() => second.got.length, "no init");
+  if (second.got[0].visitors.reason !== "off") throw new Error("init of a switched-off office is not 'off'");
+  second.ws.close();
+  await setVisitors(true);
+  await until(() => screen.got.at(-1).list?.length === 1, "visitors did not come back");
+  screen.ws.close();
+  await sleep(500);
+  before = callCount();
+  await sleep(3500);
+  if (callCount() !== before) throw new Error("the claude command runs after the last screen closed");
   const r = await fetch(`http://127.0.0.1:${port}/api/shutdown`, { method: "POST" });
   if (!r.ok) throw new Error("shutdown failed");
   await sleep(1500);

@@ -29,6 +29,7 @@ import { Progress } from "./progress.js";
 import { OfficeLayout } from "./layout.js";
 import { RunLog, sessionTranscript, type RunStatus } from "./runs.js";
 import { getQuota, onQuota } from "./quota.js";
+import { watchVisitors } from "./claude-sessions.js";
 import { Objectives, ObjectiveError, type Objective, type PlanItem } from "./objectives.js";
 import type { Spend } from "./employee.js";
 
@@ -668,11 +669,12 @@ app.put("/api/locale", async (req, res) => {
 // ---- settings panel: the global switches of config.json, read and changed from the UI ----
 // Only this whitelist can be changed here; port, host and the data folder are shown read-only (they need a restart).
 const PKG_VERSION = (() => { try { return String(JSON.parse(fs.readFileSync(path.join(PKG_ROOT, "package.json"), "utf8")).version ?? ""); } catch { return ""; } })();
-const SETTING_KEYS = ["sickness", "compactAtTokens", "taskSessions", "refreshHours", "syncClaudeAgents"] as const;
+const SETTING_KEYS = ["sickness", "compactAtTokens", "taskSessions", "refreshHours", "syncClaudeAgents", "visitors"] as const;
 const settingsPayload = async () => ({
   locale: locale.code, locales: availableLocales(),
   sickness: settings.sickness, compactAtTokens: settings.compactAtTokens, taskSessions: settings.taskSessions,
   refreshHours: settings.refreshHours, syncClaudeAgents: settings.syncClaudeAgents, multiOffice: settings.multiOffice,
+  visitors: settings.visitors,
   // an environment variable wins over config.json: the panel shows those switches locked
   envLocked: { sickness: process.env.PIXEL_OFFICE_SICKNESS === "0", compactAtTokens: process.env.PIXEL_OFFICE_COMPACT_AT !== undefined },
   server: {
@@ -726,7 +728,7 @@ app.get("/api/settings", async (_req, res) => res.json(await settingsPayload()))
 app.put("/api/settings", async (req, res) => {
   const b = (req.body ?? {}) as Record<string, unknown>;
   const next: Partial<Record<(typeof SETTING_KEYS)[number], boolean | number>> = {};
-  for (const k of ["sickness", "taskSessions", "syncClaudeAgents"] as const) if (b[k] !== undefined) {
+  for (const k of ["sickness", "taskSessions", "syncClaudeAgents", "visitors"] as const) if (b[k] !== undefined) {
     if (typeof b[k] !== "boolean") return res.status(400).json({ error: t("server.settings.invalid", { key: k }) });
     next[k] = b[k];
   }
@@ -760,6 +762,10 @@ app.put("/api/settings", async (req, res) => {
   if (next.syncClaudeAgents !== undefined) {
     settings.syncClaudeAgents = next.syncClaudeAgents as boolean;
     if (settings.syncClaudeAgents) for (const o of offices.values()) safe(`agent sync of ${o.def.id}`, () => syncAgents(o))();
+  }
+  if (next.visitors !== undefined) {
+    settings.visitors = next.visitors as boolean;
+    visitors.poke();
   }
   res.json(await settingsPayload());
 });
@@ -1505,6 +1511,13 @@ function broadcast(payload: unknown) {
 
 onQuota((quota) => broadcast({ type: "quota", quota }));
 
+// Agents working in Claude Code outside the office: read only while a screen is open, sent only when something changed.
+const visitors = watchVisitors({
+  hasClients: () => wss.clients.size > 0,
+  enabled: () => settings.visitors,
+  send: (snapshot) => broadcast({ type: "visitors", ...snapshot }),
+});
+
 function wire(e: Employee) {
   const id = e.cfg.id, office = e.cfg.officeId;
   // a listener that throws must not break the employee's turn loop that emitted the event
@@ -1582,7 +1595,8 @@ function startMeeting(o: OfficeRt, topic: string, ids: string[], interruptBusy: 
 
 wss.on("connection", (ws) => {
   ws.on("error", (err) => logError("websocket client", err));
-  ws.send(JSON.stringify({ type: "init", quota: getQuota(), offices: [...offices.values()].map((o) => ({ ...officeInfo(o), employees: roster(o), meeting: o.meeting?.state() ?? null, board: boardPayload(o), costs: costsBrief(o), progress: o.progress.state(), layout: o.layout.doc, lastSeen: o.store.getMeta<number>("_office", "lastSeen") ?? 0 })) }));
+  ws.send(JSON.stringify({ type: "init", quota: getQuota(), visitors: visitors.current(), offices: [...offices.values()].map((o) => ({ ...officeInfo(o), employees: roster(o), meeting: o.meeting?.state() ?? null, board: boardPayload(o), costs: costsBrief(o), progress: o.progress.state(), layout: o.layout.doc, lastSeen: o.store.getMeta<number>("_office", "lastSeen") ?? 0 })) }));
+  visitors.poke();
   ws.on("message", async (raw) => {
     let msg: ClientMessage;
     try { msg = JSON.parse(raw.toString()); } catch { return; }
@@ -1710,6 +1724,7 @@ server.listen(settings.port, settings.host, () => {
 async function shutdown(code = 0) {
   if (stopping) return;
   stopping = true;
+  visitors.stop();
   setTimeout(() => { releaseLock(); process.exit(code); }, 10e3).unref(); // an interrupt that hangs must not keep the lock forever
   // "keep": a board task that was running stays "doing" instead of falling back to "todo". At the next start reconcileAtStart finds
   // it with nobody on it: by hand it goes back to "todo" (Start continues it in its own saved session), otherwise its owner

@@ -38,3 +38,4 @@ Uma linha por decisão, com data e motivo.
 |---|---|---|
 | 2026-12-22 | Entregas seguidas, sem ok entre elas | Pedido do dono |
 | 2026-12-22 | Teste de tela próprio (`scripts/lib/browser.mjs`), no Chrome ou Edge já instalado, fora do `npm test` | O critério das entregas é o que o dono vê e clica. Evita dependência nova |
+| 2026-12-22 | Agentes em paralelo, liberado pelo dono, só em arquivos que não se cruzam. O `dev-qa` confere uma cópia congelada do índice do git | Pedido do dono, para acelerar. Consome a cota mais rápido |

@@ -4841,6 +4841,8 @@
       "eventsHint": "Birkaç dakikada bir küçük bir şey olur: pizza günü, doğum günü pastası, yazıcı arızası ya da kısa bir elektrik kesintisi. Boştaki çalışanlar toplanıp tepki verir; çalışan olanlar asla rahatsız edilmez. Sadece bu tarayıcıda hatırlanır.",
       "sickness": "Çalışanlar ara sıra hastalansın",
       "sicknessHint": "Boştaki bir çalışan arada bir 3–5 dakika kanepede dinlenir. Sadece eğlence, hiçbir maliyeti yok. Kapalıyken kimse hastalanmaz.",
+      "visitors": "Claude Code ajanlarımı göster",
+      "visitorsHint": "Ofis dışında Claude Code'da çalıştırdığın ajanlar burada ziyaretçi olarak görünür.",
       "envLocked": "{name} ortam değişkeniyle ayarlanmış; oradan değiştir.",
       "officesHint": "Her ofisin kendi çalışanları, panosu, maliyetleri ve çalışma klasörü vardır.",
       "officeOf": "{name} ayarları",

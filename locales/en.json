@@ -4896,6 +4896,8 @@
       "eventsHint": "Every few minutes something small happens: pizza day, a birthday cake, a printer jam or a short power cut. Idle employees gather and react; working employees are never disturbed. Remembered in this browser only.",
       "sickness": "Employees fall ill now and then",
       "sicknessHint": "An idle employee sometimes rests on the sofa for 3–5 minutes. Just for fun, it costs nothing. Off: nobody gets ill.",
+      "visitors": "Show my Claude Code agents",
+      "visitorsHint": "Agents you run in Claude Code outside the office appear here as visitors.",
       "envLocked": "Set by the environment variable {name}; change it there.",
       "officesHint": "Each office has its own employees, board, costs and working folder.",
       "officeOf": "Settings of {name}",
