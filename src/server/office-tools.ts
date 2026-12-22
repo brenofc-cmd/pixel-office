@@ -17,7 +17,9 @@ export interface Colleagues {
   discoveryBlock(): string | undefined;
   autoMoveBlock(): string | undefined;
   countDiscovery(): void;
-  planBlock(): string | undefined; // an objective is being planned or waits for the boss: the manager puts nothing in motion
+  // why the manager puts nothing in motion now (office halted, objective being planned); `mail` = only a message, which a pause lets through
+  planBlock(mail?: boolean): string | undefined;
+  stopped?(): boolean; // the boss stopped the office: no message between colleagues is delivered
   submitPlan(items: PlanItem[]): void; // throws ObjectiveError
   inObjective(k: Task): boolean; // part of the open objective: its deliveries are checked by the manager, its restarts are the office's
   capBlock(): string | undefined; // past the office's daily cap: nothing is started by anyone but the boss
@@ -57,7 +59,7 @@ export function officeToolDefs(self: Employee, colleagues: Colleagues) {
   };
   const taskLine = (k: Task) => `#${k.id} [${k.status}] ${k.title} — ${nameOf(k.owner)}${k.after?.length ? ` (${t("server.board.afterTag")} ${k.after.map((d) => "#" + d).join(", ")})` : ""}${k.notes.length ? ` (${t("server.board.lastNote")}: ${k.notes[k.notes.length - 1].text.slice(0, 160)})` : ""}`;
   const notManager = () => text(t("server.board.managerOnly"), true);
-  const planBlock = () => { const no = self.cfg.manager ? colleagues.planBlock() : undefined; return no ? text(no, true) : undefined; };
+  const planBlock = (mail?: boolean) => { const no = self.cfg.manager ? colleagues.planBlock(mail) : undefined; return no ? text(no, true) : undefined; };
   return [
       // The manager's answer to the objective of the day. It only proposes: tasks appear on the board when the boss approves.
       tool("submit_plan", t("server.objective.submitDesc"), {
@@ -353,7 +355,8 @@ export function officeToolDefs(self: Employee, colleagues: Colleagues) {
           wait_for_reply: z.boolean().optional().describe(t("server.office.waitDesc")),
         },
         async ({ to, message, wait_for_reply }) => {
-          const wait = planBlock();
+          if (colleagues.stopped?.()) return text(t("server.halt.notDelivered"), true);
+          const wait = planBlock(true);
           if (wait) return wait;
           const target = find(to);
           if (!target) return text(t("server.office.notFound", { name: to, list: others().map((e) => e.cfg.name).join(", ") }), true);

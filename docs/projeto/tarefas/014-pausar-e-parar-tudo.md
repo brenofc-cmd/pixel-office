@@ -6,6 +6,7 @@ Agente: dev-backend. Entrega 2. Depende de: 012 e 013.
 
 - `halt?: "pause" | "stop"` em `store.setMeta("_office","halt",...)`: sobrevive ao reinício e vai em `boardPayload` como `board.halt`
 - Rotas em `/api/offices/:office`: `POST /pause`, `POST /stop-all`, `POST /resume`. `/objective/resume` usa a mesma retomada
+- As três respondem o quadro (`boardPayload`). Com o escritório parado, também dão 409 `/board/ideas/:id/promote` com `start` e `/objective/resume` sem objetivo pausado (este como antes)
 - Pausar: objetivo `em_andamento` vira `pausado`. Turno em andamento termina. Chat do dono e mensagens entre colegas seguem
 - Parar tudo, nesta ordem: grava `stop`; encerra reunião sem resumo e aborta resumo em curso; interrompe todos com
   `interrupt({task:"todo",resume:false})`; limpa `taskQueue`; tarefa ainda `doing` volta a `todo` sem `autoStart`
@@ -13,6 +14,8 @@ Agente: dev-backend. Entrega 2. Depende de: 012 e 013.
 - Mensagem nova do dono no chat de um funcionário, com o escritório parado, é atendida: só o que o dono pede na hora roda
 - Retomar: limpa `halt`, `objectives.resume` se `pausado`, `launch` do que tem `autoStart` e nada aberto, `runObjective`, `poke()` em todos,
   `nudgeManager` e a revisão do CEO (012)
+- Teto atingido: Retomar não inicia tarefa sozinho (nem a que o dono iniciou); ela fica com `capWait` e começa quando o teto subir ou virar o dia. A tarefa guarda `startedBy`
+- Recado entre colegas com o escritório parado não é entregue (a ferramenta responde isso, também ao CEO); pausado, segue
 
 ## Nada recomeça sozinho: pontos a segurar
 

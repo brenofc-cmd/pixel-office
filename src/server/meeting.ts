@@ -46,6 +46,10 @@ export class Meeting extends EventEmitter {
   tasks?: MeetingTask[];
   summarizing = false;
   private closing = false; // the boss ended it: no new turns, the answers in progress may still come in
+  private aborted = false; // "stop all": nothing is waited for and no summary is made
+  private cut = () => {};
+  private readonly cutOff = new Promise<void>((r) => (this.cut = r));
+  private summaryQuery?: ReturnType<typeof query>;
   private joined = new Set<string>();
   private hands = new Map<string, string>();
   private seen = new Map<string, number>(); // per employee: how much of the transcript they have heard
@@ -71,6 +75,7 @@ export class Meeting extends EventEmitter {
   // Busy people either finish what they are doing first or are interrupted; everybody joins once idle.
   async start(interruptBusy: boolean) {
     for (const e of this.people) {
+      if (this.aborted || this.endedAt) return;
       e.inMeeting = true;
       const onHand = (reason: string) => this.raiseHand(e, reason);
       e.on("raise_hand", onHand);
@@ -83,6 +88,14 @@ export class Meeting extends EventEmitter {
       this.tryJoin(e);
     }
     this.emit("state");
+  }
+
+  // Closes it at once: what is being waited for is let go, a summary being written is thrown away.
+  async abort() {
+    this.aborted = true;
+    this.cut();
+    this.summaryQuery?.close();
+    await this.end({ summary: false, memory: false });
   }
 
   private tryJoin(e: Employee) {
@@ -161,7 +174,7 @@ export class Meeting extends EventEmitter {
     // answers being written right now still belong to the meeting: wait a little for them before closing
     this.closing = true;
     this.emit("state");
-    await Promise.race([Promise.allSettled([...this.chain.values()]), new Promise((r) => setTimeout(r, END_GRACE_MS))]);
+    await Promise.race([Promise.allSettled([...this.chain.values()]), new Promise((r) => setTimeout(r, END_GRACE_MS)), this.cutOff]);
     this.endedAt = Date.now();
     for (const e of this.people) {
       this.unhook.get(e.cfg.id)?.();
@@ -170,10 +183,11 @@ export class Meeting extends EventEmitter {
     }
     this.hands.clear();
     const spoken = this.transcript.some((m) => m.kind === "say");
-    if (opts.summary && spoken) {
+    if (opts.summary && spoken && !this.aborted) {
       this.summarizing = true;
       this.emit("state");
       try { await this.summarize(); } catch (err) { this.summary = t("server.meeting.summaryFailed", { message: (err as Error).message }); }
+      if (this.aborted) { this.summary = undefined; this.tasks = undefined; }
       this.summarizing = false;
     }
     const title = this.topic || t("server.meeting.untitled");
@@ -201,6 +215,7 @@ export class Meeting extends EventEmitter {
       prompt: t("server.meeting.summaryPrompt", { topic: this.topic || t("server.meeting.untitled"), names, transcript: this.plainTranscript() }),
       options: { ...sdkOptions, cwd: this.cwd, model: "claude-haiku-4-5", tools: [], maxTurns: 1, persistSession: false, settingSources: [], systemPrompt: t("server.meeting.summarySystem") },
     });
+    this.summaryQuery = q;
     let out = "";
     for await (const m of q) if (m.type === "system" && m.subtype === "init") officeSessions.add(m.session_id); // the summary is not a visitor
     else if (m.type === "result") {

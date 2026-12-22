@@ -1,7 +1,12 @@
 {
   "name": "English",
   "server": {
+    "halt": {
+      "resumeFirst": "Resume the office first.",
+      "notDelivered": "The office is stopped: nothing was delivered."
+    },
     "objective": {
+      "halted": "Resume the office first.",
       "submitDesc": "Project manager only. Answers the boss's objective of the day with a plan of 2 to 6 tasks. It is a proposal: the tasks appear on the board and start only after the boss approves.",
       "doneWhenDesc": "How anyone can check that this task is finished: a file, a passing test, a commit",
       "afterDesc": "Positions in this list (1 = first task) that must be done before this one starts",
@@ -5760,6 +5765,55 @@
       "integrationsSub": "Connect outside services",
       "skills": "Skills",
       "skillsSub": "Ready-made skills for your employees"
+    },
+    "control": {
+      "waiting": "Waiting for you ({n})",
+      "nothing": "Nothing is waiting for you",
+      "wait": {
+        "plan": "Plan waiting for your approval",
+        "noPlan": "{name} stopped without a plan",
+        "ask": "{name} asks permission",
+        "question": "{name} has a question",
+        "error": "{name} hit an error",
+        "blocked": "Stuck: {title}",
+        "review": "To review: {title}"
+      },
+      "go": {
+        "chat": "Open chat",
+        "task": "Open task",
+        "plan": "See plan"
+      },
+      "pause": "Pause",
+      "stopAll": "Stop all",
+      "resume": "Resume",
+      "stopSure": "Interrupt everyone and clear the queue?",
+      "stopYes": "Yes, stop all",
+      "back": "Don't stop",
+      "halt": {
+        "pause": "Office paused",
+        "stop": "Office stopped"
+      },
+      "haltHint": {
+        "pause": "Turns already running finish. Nothing new starts.",
+        "stop": "Only what you ask in a chat runs."
+      },
+      "resumeFirst": "Resume the office first.",
+      "spend": "Today {spent} of {cap}",
+      "spendNoCap": "Today {spent} · no cap",
+      "spendLoading": "Today's spend: loading…",
+      "capReached": "Cap reached",
+      "quota": "Quota: {value}",
+      "unknown": "still unknown",
+      "why": {
+        "returned": "Sent back {n}×",
+        "returnedTwice": "Sent back twice: needs you",
+        "check": "Waiting for {name} (CEO) to check",
+        "checkHeld": "Review on hold",
+        "yourReview": "Waiting for your review",
+        "planStopped": "Planning is on hold"
+      },
+      "team": "Team now",
+      "noTeam": "No employees yet"
     }
   }
 }

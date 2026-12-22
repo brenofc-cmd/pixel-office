@@ -4,7 +4,7 @@ import http from "node:http";
 import { spawn, execFile, execFileSync } from "node:child_process";
 import express, { type Request } from "express";
 import { WebSocketServer, WebSocket } from "ws";
-import { Employee, listConnectors, IMAGE_TYPES, type EmployeeConfig, type ImageInput } from "./employee.js";
+import { Employee, listConnectors, IMAGE_TYPES, type EmployeeConfig, type Halt, type ImageInput } from "./employee.js";
 import { Store } from "./store.js";
 import { Meeting } from "./meeting.js";
 import { Board, TASK_STATUSES, IDEA_STATUSES, type TaskStatus, type Task, type IdeaStatus, type Effort } from "./board.js";
@@ -215,7 +215,8 @@ function storeFor(def: OfficeDef): Store {
 
 const colleaguesOf = (o: OfficeRt) => ({
   list: () => [...o.employees.values()], board: () => o.board, launch: (k: Task, from: Employee) => launch(o, k, from),
-  planBlock: () => (o.objectives.planning ? t("server.objective.planFirst") : undefined),
+  stopped: () => haltOf(o) === "stop",
+  planBlock: (mail?: boolean) => (haltOf(o) && !mail ? t("server.halt.resumeFirst") : o.objectives.planning ? t("server.objective.planFirst") : undefined),
   submitPlan: (items: PlanItem[]) => { logObjective(o, o.objectives.submitPlan(items, workersOf(o)), managerOf(o)?.cfg.id); },
   capBlock: () => (capReached(o) ? capText(o) : undefined),
   inObjective: (k: Task) => inObjective(o, k),
@@ -256,8 +257,10 @@ const cycleOf = (o: OfficeRt): Cycle => o.store.getMeta<Cycle>("_office", "cycle
 const totalCost = (o: OfficeRt) => [...o.employees.values()].reduce((a, e) => a + e.cost, 0);
 const spent = (o: OfficeRt, c: Cycle) => Math.max(0, totalCost(o) - c.costAtStart);
 const managerOf = (o: OfficeRt) => [...o.employees.values()].find((e) => e.cfg.manager);
+// The boss paused or stopped the office: nothing begins by itself until "resume" (kept in the state: a restart stays halted).
+const haltOf = (o: OfficeRt) => o.store.getMeta<Halt>("_office", "halt") || undefined;
 const quiet = (o: OfficeRt) => o.board.tasks.every((k) => k.status === "done");
-const boardPayload = (o: OfficeRt) => { const c = cycleOf(o); return { ...o.board.state(), objective: o.objectives.current(), mode: modeOf(o), budget: budgetOf(o), roundsPerDay: roundsPerDay(o), cycle: { phase: c.phase, no: c.no, spent: c.phase === "idle" ? 0 : spent(o, c), tasks: c.tasks } }; };
+const boardPayload = (o: OfficeRt) => { const c = cycleOf(o); return { ...o.board.state(), halt: haltOf(o), objective: o.objectives.current(), mode: modeOf(o), budget: budgetOf(o), roundsPerDay: roundsPerDay(o), cycle: { phase: c.phase, no: c.no, spent: c.phase === "idle" ? 0 : spent(o, c), tasks: c.tasks } }; };
 function saveCycle(o: OfficeRt, c: Cycle) {
   const prev = cycleOf(o);
   o.store.setMeta("_office", "cycle", c);
@@ -270,6 +273,7 @@ function saveCycle(o: OfficeRt, c: Cycle) {
 function startDiscovery(o: OfficeRt, byBoss = false): string | undefined {
   const pm = managerOf(o), c = cycleOf(o), day = new Date().toISOString().slice(0, 10);
   if (!pm) return t("server.cycle.noManager");
+  if (haltOf(o)) return t("server.halt.resumeFirst");
   if (c.phase === "discovering") return t("server.cycle.running");
   if (!quiet(o)) return t("server.cycle.notQuiet");
   const today = c.day === day ? c.today : 0;
@@ -287,6 +291,7 @@ function startDiscovery(o: OfficeRt, byBoss = false): string | undefined {
 function advanceCycle(o: OfficeRt, event: { task?: Task; managerTurn?: boolean; turnEnd?: boolean }) {
   const c = cycleOf(o), mode = modeOf(o);
   if (c.phase === "waiting" && event.task?.status === "doing" && event.task.kind !== "discovery") return saveCycle(o, { ...c, phase: "idle" });
+  if (c.phase === "discovering" && haltOf(o)) return; // looked at again on resume
   if (c.phase === "discovering" && quiet(o)) {
     const pm = managerOf(o);
     // not at the moment the last task is ticked: its owner may still be writing ideas in the same turn
@@ -307,6 +312,8 @@ function advanceCycle(o: OfficeRt, event: { task?: Task; managerTurn?: boolean; 
 // approval is remembered on the task and it begins by itself when they are done; nothing starts that nobody approved.
 function launch(o: OfficeRt, k: Task, from?: Employee): "started" | "queued" | "waiting" {
   const by = from?.cfg.id ?? "user";
+  o.board.markTask(k.id, { startedBy: by, capWait: false });
+  if (haltOf(o)) { o.board.markTask(k.id, { autoStart: by }); return "waiting"; } // approved: it begins on resume
   logEvent(o, { kind: "task_started", emp: k.owner, task: k.id, by, data: { by } });
   const owner = o.employees.get(k.owner);
   if (!owner || o.board.waitingOn(k).length) { o.board.markTask(k.id, { autoStart: by }); return "waiting"; }
@@ -320,6 +327,7 @@ const workersOf = (o: OfficeRt) => [...o.employees.values()].filter((e) => !e.cf
 const logObjective = (o: OfficeRt, x: Objective, by = "user") => logEvent(o, { kind: "objective", by, data: { id: x.id, title: x.title, status: x.status } });
 // Approved work begins when its prerequisites are done, its owner is free and the daily cap is not reached.
 function runObjective(o: OfficeRt) {
+  if (haltOf(o)) return;
   o.objectives.run(o.board, (k) => {
     const e = o.employees.get(k.owner);
     // (an employee whose last session ended in "error" is free too; boss messages still waiting go first)
@@ -335,13 +343,13 @@ function askForReview(o: OfficeRt) {
     for (const k of o.objectives.unchecked(o.board)) o.employees.get(k.owner)?.note(t("server.objective.noCeo", { id: k.id }));
     return;
   }
-  o.objectives.review(o.board, pm.cfg.id, () => !capReached(o), (k, still, over) => {
+  o.objectives.review(o.board, pm.cfg.id, () => !capReached(o) && !haltOf(o), (k, still, over) => {
     wokeManager(o, t("server.events.wake.review"));
     pm.sendWhenFree(t("server.objective.review", { id: k.id, title: k.title, name: o.employees.get(k.owner)?.cfg.name ?? k.owner,
       doneWhen: k.doneWhen ?? "-", detail: k.detail || "-", note: k.notes[k.notes.length - 1]?.text || "-" }),
     () => still(managerOf(o) === pm), (delivered) => {
       if (stopping) return; // cut short by the office closing: it does not count
-      if (over(delivered)) pm.note(t("server.objective.noDecision", { id: k.id }));
+      if (over(delivered && !haltOf(o))) pm.note(t("server.objective.noDecision", { id: k.id }));
       else setImmediate(safe("objective review again", () => runObjective(o)));
     });
   });
@@ -369,7 +377,7 @@ function onTaskStatus(o: OfficeRt, k: Task, by: string) {
     if (w.objectiveId === undefined && w.status === "todo" && w.autoStart && w.after?.includes(k.id) && !o.board.waitingOn(w).length && (w.autoStart === "user" || !capReached(o))) launch(o, w, o.employees.get(w.autoStart));
   }
   if (k.objectiveId !== undefined) {
-    o.objectives.taskChanged(k);
+    o.objectives.taskChanged(k, by);
     o.objectives.settle(o.board);
     setImmediate(safe("objective next task", () => runObjective(o))); // not inside this event: its other listeners still log the task that just ended
   }
@@ -388,6 +396,7 @@ function onTaskStatus(o: OfficeRt, k: Task, by: string) {
 function managerNeeded(o: OfficeRt): boolean {
   const pm = managerOf(o), mode = modeOf(o);
   if (!pm || cycleOf(o).phase === "discovering") return false; // a discovery round has its own calls
+  if (haltOf(o)) return false;
   if (capReached(o)) return false; // past the daily cap the office starts nothing by itself
   const open = o.board.tasks.filter((x) => x.status !== "done");
   const running = open.some((x) => taskRunning(o, x)); // approved and queued is as good as running; a "doing" nobody works on is not
@@ -411,6 +420,54 @@ function wokeManager(o: OfficeRt, reason: string) {
   logEvent(o, { kind: "pm_woken", emp: managerOf(o)?.cfg.id, by: "office", data: { reason } });
 }
 
+// ---- pause, stop all, resume ----
+const changed = (o: OfficeRt) => broadcast({ type: "board", office: o.def.id, board: boardPayload(o) });
+function setHalt(o: OfficeRt, halt: Halt) {
+  o.store.setMeta("_office", "halt", halt); // first: everything that could start something looks here
+  if (o.objectives.open?.status === "em_andamento") o.objectives.move(o.objectives.open, "pausado");
+  changed(o);
+}
+async function stopAll(o: OfficeRt) {
+  setHalt(o, "stop");
+  // a discovery round ends here: its call to the manager is thrown away, and nobody would be called again for 30 minutes
+  const c = cycleOf(o);
+  if (c.phase === "discovering") saveCycle(o, { ...c, phase: "idle" });
+  const meeting = o.meeting?.abort();
+  await Promise.all([meeting, ...[...o.employees.values()].map((e) => e.haltStop())]);
+  if (haltOf(o) !== "stop") return; // resumed while the turns were ending
+  for (const k of o.board.tasks.filter((x) => x.status === "doing")) {
+    o.board.markTask(k.id, { autoStart: null });
+    o.board.updateTask(k.id, { status: "todo", note: t("server.task.stoppedByBoss") }, "user");
+  }
+  for (const e of o.employees.values()) { e.poke(); settleRuns(o, e.cfg.id); }
+}
+// Approved work that nothing holds (the objective's own tasks go through runObjective). Past the daily cap nothing begins by
+// itself, not even what the boss had started: it waits, marked, until the cap is raised or the day turns. `held`: only those.
+function startApproved(o: OfficeRt, held = false) {
+  if (haltOf(o)) return;
+  for (const k of [...o.board.tasks]) {
+    if (k.status !== "todo" || !k.autoStart || (held && !k.capWait) || inObjective(o, k) || o.board.waitingOn(k).length || o.employees.get(k.owner)?.holdsTask(k.id)) continue;
+    if (capReached(o)) o.board.markTask(k.id, { capWait: true });
+    else launch(o, k, o.employees.get(k.autoStart));
+  }
+}
+function resumeOffice(o: OfficeRt) {
+  const halted = !!haltOf(o);
+  o.store.setMeta("_office", "halt", undefined);
+  // past the cap, what sat in a queue does not begin either
+  if (halted && capReached(o)) for (const e of o.employees.values()) for (const q of e.releaseQueued()) {
+    const k = o.board.tasks.find((x) => x.id === q.id);
+    if (k?.status === "todo") o.board.markTask(k.id, { autoStart: q.from?.cfg.id ?? k.startedBy ?? "office", capWait: true });
+  }
+  if (o.objectives.open?.status === "pausado") o.objectives.resume(o.board);
+  startApproved(o);
+  runObjective(o);
+  for (const e of o.employees.values()) e.poke();
+  advanceCycle(o, { turnEnd: true });
+  nudgeManager(o);
+  changed(o);
+}
+
 // ---- stuck work ----
 // "doing" on the board is only a label. After a restart (shutdown keeps running tasks "doing"), a reset, or a queue that was only
 // in memory, nobody works on such a task, yet it used to count as running forever: the manager was never called and no round began.
@@ -430,6 +487,7 @@ const STUCK_CHECK_MS = Number(process.env.PIXEL_OFFICE_STUCK_CHECK_MS) || 60e3; 
 // A "doing" task nobody works on. By hand, nothing begins by itself: it goes back to "todo" and Start continues it in its own
 // session (the session stays on the task). In approved rounds and on its own, the owner continues it in that session right away.
 function reviveTask(o: OfficeRt, k: Task, why: "restart" | "stuck") {
+  if (haltOf(o)) return;
   const owner = o.employees.get(k.owner), mode = modeOf(o);
   const log = (what: string) => console.log(`[stuck] [${o.def.name}] #${k.id} "${k.title.slice(0, 60)}" (${why}, ${mode}): ${what}`);
   if (!owner) {
@@ -454,10 +512,20 @@ function reviveTask(o: OfficeRt, k: Task, why: "restart" | "stuck") {
 function reconcileAtStart(o: OfficeRt) {
   let changed = false;
   o.objectives.pauseAtStart(o.board, t("server.objective.restarted"));
+  // a halted office stays halted: what was running waits in "todo" (paused, outside the manual mode, resume picks it up)
+  const halt = haltOf(o);
+  if (halt) {
+    for (const k of o.board.tasks.filter((x) => x.status === "doing")) {
+      if (halt === "pause" && modeOf(o) !== "manual" && k.objectiveId === undefined) o.board.markTask(k.id, { autoStart: k.startedBy ?? "office" });
+      o.board.updateTask(k.id, { status: "todo", note: t("server.stuck.restartManual") }, "system");
+    }
+    return;
+  }
   for (const k of [...o.board.tasks]) {
     if (taskRunning(o, k) || (k.objectiveId !== undefined && k.objectiveId === o.objectives.open?.id)) continue; // (a paused objective waits for the boss)
     if (k.status === "doing") { reviveTask(o, k, "restart"); changed = true; }
     else if (k.status === "todo" && k.autoStart && o.employees.has(k.owner)) {
+      if (k.capWait && capReached(o) && modeOf(o) !== "manual") continue; // held by the cap: startApproved begins it later
       changed = true;
       if (modeOf(o) === "manual" || (k.autoStart !== "user" && capReached(o))) {
         o.board.markTask(k.id, { autoStart: null });
@@ -472,6 +540,7 @@ function reconcileAtStart(o: OfficeRt) {
 
 const stuckSince = new Map<string, number>(); // office:task -> first seen "doing" with nobody on it
 function checkStuck(o: OfficeRt, now = Date.now()) {
+  if (haltOf(o)) { stuckSince.clear(); return; }
   // without task sessions a task is worked on in the chat and nobody "holds" it between turns: only the start check applies there
   if (settings.taskSessions) for (const k of [...o.board.tasks]) {
     const key = `${o.def.id}:${k.id}`;
@@ -878,6 +947,26 @@ type OReq = Request<{ office?: string; id?: string; skill?: string }>;
 const officeOf = (req: OReq) => offices.get(req.params.office ?? defaultOfficeId());
 const empOf = (req: OReq) => officeOf(req)?.employees.get(req.params.id ?? "");
 
+// Pause (running turns finish, nothing new starts), stop all (everybody is interrupted), resume. The answer is the board.
+r.post("/pause", (req: OReq, res) => {
+  const o = officeOf(req);
+  if (!o) return res.status(404).json({ error: t("server.notFound") });
+  if (haltOf(o) !== "stop") setHalt(o, "pause"); // a stopped office is not turned into a merely paused one
+  res.json(boardPayload(o));
+});
+r.post("/stop-all", async (req: OReq, res) => {
+  const o = officeOf(req);
+  if (!o) return res.status(404).json({ error: t("server.notFound") });
+  await stopAll(o);
+  res.json(boardPayload(o));
+});
+r.post("/resume", (req: OReq, res) => {
+  const o = officeOf(req);
+  if (!o) return res.status(404).json({ error: t("server.notFound") });
+  resumeOffice(o);
+  res.json(boardPayload(o));
+});
+
 // Shared board: the notebook and the task list. The boss edits both from the panel; employees through their office tools.
 r.get("/board", (req: OReq, res) => {
   const o = officeOf(req);
@@ -922,6 +1011,7 @@ r.post("/board/tasks/:id/start", (req: OReq, res) => {
   const k = o?.board.tasks.find((x) => x.id === Number(req.params.id));
   const owner = k && o?.employees.get(k.owner);
   if (!o || !k || !owner) return res.status(404).json({ error: t("server.notFound") });
+  if (haltOf(o)) return res.status(409).json({ error: t("server.halt.resumeFirst") });
   if (owner.inMeeting) return res.status(409).json({ error: t("server.board.inMeeting", { id: k.id, name: owner.cfg.name }) });
   res.json({ ...k, launch: launch(o, k) });
 });
@@ -946,6 +1036,7 @@ r.put("/board/tasks/:id", (req: OReq, res) => {
     const loop = after.find((d) => reaches(d));
     if (loop !== undefined) return res.status(400).json({ error: t("server.board.depCycle", { id: loop }) });
   }
+  const handedBack = !!cur.needsBoss;
   const k = o.board.updateTask(Number(req.params.id), {
     status: pick(b.status, TASK_STATUSES) as TaskStatus | undefined, owner: owner?.cfg.id,
     title: b.title !== undefined ? clean(b.title, 160) : undefined, detail: b.detail !== undefined ? clean(b.detail, 8000) : undefined, note: clean(b.note, 2000) || undefined,
@@ -954,12 +1045,15 @@ r.put("/board/tasks/:id", (req: OReq, res) => {
   }, "user");
   if (!k) return res.status(404).json({ error: t("server.notFound") });
   res.json(k);
+  // handed back by the boss: it begins again (a task of the running objective goes through runObjective, on the status change)
+  if (handedBack && k.status === "todo" && k.autoStart && !inObjective(o, k)) launch(o, k);
 });
 // "Do your open tasks": one message instead of one per task; the owner works through them in order and marks each.
 r.post("/board/start-all", (req: OReq, res) => {
   const o = officeOf(req);
   const owner = o?.employees.get(String(req.body?.owner ?? ""));
   if (!o || !owner) return res.status(404).json({ error: t("server.notFound") });
+  if (haltOf(o)) return res.status(409).json({ error: t("server.halt.resumeFirst") });
   if (owner.inMeeting) return res.status(409).json({ error: t("server.board.inMeeting", { id: "", name: owner.cfg.name }) });
   // each open task in a clean session of its own, one after the other, prerequisites respected
   const open = o.board.tasks.filter((k) => k.owner === owner.cfg.id && (k.status === "todo" || k.status === "blocked"));
@@ -987,7 +1081,9 @@ const objectiveRoute = (path: string, act: (o: OfficeRt, body: Record<string, un
     res.status(409).json({ error: t(`server.objective.${err.code}`, err.vars) });
   }
 });
+const notHalted = (o: OfficeRt) => { if (haltOf(o)) throw new ObjectiveError("halted"); };
 objectiveRoute("/objective", (o, b) => {
+  notHalted(o);
   if (!managerOf(o)) throw new ObjectiveError("noManager"); // before anything is saved
   if (!workersOf(o).length) throw new ObjectiveError("noWorkers");
   const x = o.objectives.create(clean(b.title, 300), clean(b.doneWhen, 2000));
@@ -995,18 +1091,24 @@ objectiveRoute("/objective", (o, b) => {
   return x;
 });
 objectiveRoute("/objective/approve", (o) => {
+  notHalted(o);
   if (o.objectives.open?.status === "aguardando_aprovacao" && capReached(o)) throw new ObjectiveError("cap", { reason: capText(o) });
   o.objectives.approve(o.board, workersOf(o), managerOf(o)?.cfg.id ?? "user", t("server.objective.doneWhen"));
   runObjective(o);
   return o.objectives.open;
 });
 objectiveRoute("/objective/adjust", (o, b) => {
+  notHalted(o);
   if (!managerOf(o)) throw new ObjectiveError("noManager");
   const x = o.objectives.adjust(clean(b.text, 4000));
   askForPlan(o, x);
   return x;
 });
-objectiveRoute("/objective/resume", (o) => { o.objectives.resume(o.board); runObjective(o); return o.objectives.open; });
+objectiveRoute("/objective/resume", (o) => {
+  if (o.objectives.open?.status !== "pausado") throw new ObjectiveError("wrongStatus");
+  resumeOffice(o);
+  return o.objectives.open;
+});
 objectiveRoute("/objective/cancel", (o) => o.objectives.cancel(o.board));
 // Past runs of a task (time, cost, how each ended) and what was said in its session.
 r.get("/board/tasks/:id/runs", (req: OReq, res) => {
@@ -1044,7 +1146,7 @@ r.put("/costs/cap", (req: OReq, res) => {
   checkCap(o);
   broadcast({ type: "costs", office: o.def.id, ...costsBrief(o) });
   // the cap was raised or switched off: what waited for it may go on
-  if (was && !capReached(o)) { runObjective(o); nudgeManager(o); }
+  if (was && !capReached(o)) { startApproved(o, true); runObjective(o); nudgeManager(o); }
   res.json(costsPayload(o, Math.min(90, Math.max(1, Math.round(Number(req.query.days)) || 7))));
 });
 r.get("/progress", (req: OReq, res) => {
@@ -1116,6 +1218,7 @@ r.post("/board/ideas/:id/promote", (req: OReq, res) => {
   const o = officeOf(req), b = req.body ?? {};
   const owner = o?.employees.get(String(b.owner ?? ""));
   if (!o || !owner) return res.status(400).json({ error: t("server.board.taskFields") });
+  if (b.start && haltOf(o)) return res.status(409).json({ error: t("server.halt.resumeFirst") });
   const k = o.board.promoteIdea(Number(req.params.id), owner.cfg.id, "user", { review: !!b.review, commentLabel: t("server.meeting.boss") });
   if (!k) return res.status(404).json({ error: t("server.notFound") });
   res.json({ ...k, launch: b.start ? launch(o, k) : null });
@@ -1705,7 +1808,7 @@ const BOSS_QUIET_MS = 30 * 60e3;
 setInterval(() => {
   const now = Date.now();
   for (const o of offices.values()) for (const e of o.employees.values()) safe(`auto refresh of ${e.cfg.id}`, () => {
-    if (!autoRefreshOf(e) || e.status !== "idle" || capReached(o)) return;
+    if (!autoRefreshOf(e) || e.status !== "idle" || capReached(o) || haltOf(o)) return;
     // nothing runs, waits or is queued, no task or meeting, and the boss has been quiet for 30 minutes
     if (!e.canAutoRefresh(BOSS_QUIET_MS, now)) return;
     const hours = (e.cfg.refreshHours ?? 0) > 0 ? e.cfg.refreshHours! : settings.refreshHours > 0 ? settings.refreshHours : 24;
@@ -1744,7 +1847,7 @@ server.listen(settings.port, settings.host, () => {
   for (const o of offices.values()) safe(`start log of ${o.def.id}`, () => logEvent(o, { kind: "server_start", by: "office", data: {} }))();
   // work the last run left "doing" (or queued in memory) is put right before anything else starts
   for (const o of offices.values()) safe(`stuck tasks of ${o.def.id}`, () => reconcileAtStart(o))();
-  setInterval(() => { for (const o of offices.values()) safe(`stuck check of ${o.def.id}`, () => { checkStuck(o); runObjective(o); })(); }, STUCK_CHECK_MS).unref();
+  setInterval(() => { for (const o of offices.values()) safe(`stuck check of ${o.def.id}`, () => { checkStuck(o); startApproved(o, true); runObjective(o); })(); }, STUCK_CHECK_MS).unref();
   // boss messages still queued when the office last stopped go out now, instead of waiting for some later event
   for (const o of offices.values()) for (const e of o.employees.values()) if (e.queue.length) safe(`queued messages of ${e.cfg.id}`, () => e.poke())();
   if (process.env.PIXEL_OFFICE_OPEN === "1") {

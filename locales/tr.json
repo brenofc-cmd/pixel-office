@@ -1,7 +1,12 @@
 {
   "name": "Türkçe",
   "server": {
+    "halt": {
+      "resumeFirst": "Önce ofisi devam ettirin.",
+      "notDelivered": "Ofis durduruldu: hiçbir şey iletilmedi."
+    },
     "objective": {
+      "halted": "Önce ofisi devam ettirin.",
       "submitDesc": "Yalnızca proje yöneticisi. Patronun günün hedefine 2 ila 6 görevlik bir planla yanıt verir. Bu bir öneridir: görevler ancak patron onaylayınca panoya gelir ve başlar.",
       "doneWhenDesc": "Bu görevin bittiği nasıl kontrol edilir: bir dosya, geçen bir test, bir commit",
       "afterDesc": "Bu görev başlamadan bitmesi gerekenlerin bu listedeki sıraları (1 = ilk görev)",
@@ -5705,6 +5710,55 @@
       "integrationsSub": "Dış servisleri bağla",
       "skills": "Skiller",
       "skillsSub": "Çalışanların için hazır skiller"
+    },
+    "control": {
+      "waiting": "Sizi bekliyor ({n})",
+      "nothing": "Sizi bekleyen bir şey yok",
+      "wait": {
+        "plan": "Plan onayınızı bekliyor",
+        "noPlan": "{name} plan vermeden durdu",
+        "ask": "{name} izin istiyor",
+        "question": "{name} bir soru soruyor",
+        "error": "{name} hata aldı",
+        "blocked": "Takıldı: {title}",
+        "review": "İncelenecek: {title}"
+      },
+      "go": {
+        "chat": "Sohbeti aç",
+        "task": "Görevi aç",
+        "plan": "Planı gör"
+      },
+      "pause": "Duraklat",
+      "stopAll": "Hepsini durdur",
+      "resume": "Devam et",
+      "stopSure": "Herkes kesilsin ve sıra boşaltılsın mı?",
+      "stopYes": "Evet, hepsini durdur",
+      "back": "Durdurma",
+      "halt": {
+        "pause": "Ofis duraklatıldı",
+        "stop": "Ofis durduruldu"
+      },
+      "haltHint": {
+        "pause": "Süren turlar biter. Yeni bir şey başlamaz.",
+        "stop": "Yalnızca sohbette istedikleriniz çalışır."
+      },
+      "resumeFirst": "Önce ofisi devam ettirin.",
+      "spend": "Bugün {spent} / {cap}",
+      "spendNoCap": "Bugün {spent} · sınır yok",
+      "spendLoading": "Bugünkü harcama: yükleniyor…",
+      "capReached": "Sınıra ulaşıldı",
+      "quota": "Kota: {value}",
+      "unknown": "henüz bilinmiyor",
+      "why": {
+        "returned": "{n} kez geri gönderildi",
+        "returnedTwice": "İki kez geri gönderildi: sizi bekliyor",
+        "check": "{name} (CEO) kontrolü bekleniyor",
+        "checkHeld": "İnceleme beklemede",
+        "yourReview": "İncelemenizi bekliyor",
+        "planStopped": "Planlama beklemede"
+      },
+      "team": "Ekip şu an",
+      "noTeam": "Henüz çalışan yok"
     }
   }
 }

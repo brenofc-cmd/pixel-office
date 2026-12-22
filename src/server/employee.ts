@@ -164,7 +164,10 @@ const MEMORY_SOFT_LIMIT = 8000;
 // history/<id>.archive.jsonl. Trimmed in steps of HISTORY_SLACK so the archive is not appended on every line.
 const HISTORY_MAX = 1000;
 const HISTORY_SLACK = 200;
+const INTERRUPT_MS = 4000; // "stop all" must be over within 5 s, also with a program that does not answer
 
+// "pause" / "stop": the boss halted the office (index.ts keeps it in the office's state, so it survives a restart).
+export type Halt = "pause" | "stop";
 // Where a message is delivered: the employee's chat session, the running board task's own session, or the throw-away refresh session.
 type Target = "chat" | "task" | "side";
 // A boss message waiting for the running turn to end. It is already in the chat history (flagged `queued`) so the boss sees it.
@@ -240,6 +243,7 @@ export class Employee extends EventEmitter {
   private side?: "refresh"; // a throw-away session that leaves no trace in the chat session
   private refreshPrev?: number; // lastRefresh before this refresh: put back when the boss cancels it, so it runs again later
   private bossQueue: QueuedBoss[] = []; // boss messages held until the running turn ends (never dropped into the middle of a turn)
+  private askedStopped = new Set<string>(); // boss messages written while the office was stopped: what is asked then still runs
   private held: Array<{ from: Employee; text: string; resolve?: (reply: string) => void }> = []; // colleague messages waiting for the running turn to end
   private autoQueue: Array<{ text: string; still?: () => boolean; over?: (delivered: boolean) => void }> = []; // office messages (e.g. "discovery round") that wait for a free moment instead of cutting into a turn
   private digest: string[] = []; // board news for the project manager, handed over with the next message instead of costing a turn each
@@ -266,6 +270,8 @@ export class Employee extends EventEmitter {
     }
   }
 
+  private get halt() { return this.store.getMeta<Halt>("_office", "halt"); }
+
   get pendingAsks(): AskRequest[] {
     return [...this.pending.values()].map((p) => p.request);
   }
@@ -278,6 +284,8 @@ export class Employee extends EventEmitter {
   get ideaTurn() { return this.turnIdea; }
   // This employee has the board task in hand: working on it (or holding its session between turns), or queued to begin it.
   holdsTask(id: number) { return this.taskId === id || this.taskQueue.some((q) => q.id === id); }
+  // Takes the queued tasks away (the daily cap holds them back): the board remembers them instead.
+  releaseQueued() { return this.taskQueue.splice(0); }
   get hasOfficeMessages() { return this.autoQueue.length > 0; }
   get hasNews() { return this.digest.length > 0; }
   get isCompacting() { return this.compacting; }
@@ -335,6 +343,7 @@ export class Employee extends EventEmitter {
       this.lastBossAt = entry.ts;
       // the boss comes first: a refresh can always be done again later, a lost message cannot
       if (this.side) this.abandonSide();
+      if (this.halt === "stop") this.askedStopped.add(entry.id!);
     }
     const route = this.routeFor(ideaId ? "idea" : "boss");
     // with others still waiting it may not go out in this delivery: shown as waiting, deliverBoss clears what it takes
@@ -436,8 +445,16 @@ export class Employee extends EventEmitter {
 
   private deliverHeld(): boolean {
     if (!this.held.length) return false;
+    // a stopped office starts nothing for a colleague: whoever waits for an answer is told at once that there is none
+    if (this.halt === "stop") { for (const h of this.held.splice(0)) h.resolve?.(""); return false; }
     const route = this.routeFor("colleague");
     if (route === "hold") return false;
+    // paused, with a failed task turn waiting to be tried again: a message into that session would send the turn again.
+    // It goes with the retry after the resume; whoever waits for an answer is not kept waiting.
+    if (route === "task" && this.halt && this.retry?.key === `task:${this.taskId}`) {
+      for (const h of this.held) { h.resolve?.(""); delete h.resolve; }
+      return false;
+    }
     const batch = this.held.splice(0);
     const waiters = batch.filter((h) => h.resolve);
     if (waiters.length) this.once("turn", (reply: string) => { for (const w of waiters) w.resolve!(reply); });
@@ -558,10 +575,13 @@ export class Employee extends EventEmitter {
     if (this.disposed || this.inMeeting || this.busy || this.sick) return;
     if (this.side) { this.side = undefined; this.stopQuery(true); }
     this.leaveFinishedTask();
-    if (this.bossQueue.length) {
+    const halt = this.halt;
+    if (this.bossQueue.length && (halt !== "stop" || this.bossQueue.some((b) => this.askedStopped.has(b.id)))) {
       const route = this.routeFor("boss");
       if (route !== "hold" && this.deliverBoss(route)) return;
     }
+    // halted: no task and no call of the office begins; paused, colleagues still reach each other
+    if (halt) { this.deliverHeld(); return; }
     while (this.taskId === undefined && this.taskQueue.length) {
       const next = this.taskQueue.shift()!;
       if (this.beginTask(next.id, next.from)) return;
@@ -761,9 +781,12 @@ export class Employee extends EventEmitter {
     this.interrupting = true;
     const ended = this.turnOpen ? new Promise<void>((r) => this.turnEndWaiters.push(r)) : undefined;
     if (this.cx) { this.carry.push(...this.inbox.splice(0)); this.cx.kill(); }
-    try { await this.q?.interrupt(); } catch {}
-    const endedInTime = ended ? await Promise.race([ended.then(() => true), sleep(5000).then(() => false)]) : true;
-    // no result within 5 s: the process may still deliver that turn's late result, which the next turn would take for its own
+    // one deadline for both: the program answering the interrupt, and the turn's result arriving
+    const late = sleep(INTERRUPT_MS).then(() => false);
+    const q = this.q;
+    const answered = await Promise.race([Promise.resolve().then(() => q?.interrupt()).then(() => true, () => true), late]);
+    const endedInTime = answered && (ended ? await Promise.race([ended.then(() => true), late]) : true);
+    // no answer or no result in time: the process may still deliver that turn's late result, which the next turn would take for its own
     // end. It is closed instead of reused (whatever it had not taken yet moves to the next process).
     if (!endedInTime) this.stopQuery();
     this.interrupting = false;
@@ -784,9 +807,27 @@ export class Employee extends EventEmitter {
   // In a meeting it does nothing (false): the running turn is the meeting answer, and the queue waits for the meeting to end anyway.
   async deliverNow(): Promise<boolean> {
     if (this.inMeeting) return false;
+    if (this.halt === "stop") for (const b of this.bossQueue) this.askedStopped.add(b.id); // "send now" is the boss asking now
     if (this.busy) await this.interrupt({ task: "keep" });
     else this.poke();
     return true;
+  }
+
+  // "Stop all": the running turn ends, a task it ran goes back to "todo", and nothing that waited for its turn is kept
+  // (queued tasks, calls of the office, a retry, messages on their way to a process). The boss's queued messages stay.
+  async haltStop() {
+    this.askedStopped.clear();
+    this.dropCalls();
+    await this.interrupt({ task: "todo", resume: false });
+    this.dropRetry();
+    this.retries.clear();
+    this.carry = [];
+    this.inbox = [];
+    this.unanswered = [];
+    this.taskQueue = [];
+    this.dropCalls();
+    for (const h of this.held.splice(0)) h.resolve?.("");
+    setTimeout(() => this.afterTurn(), 0); // only what the boss wrote during the stop itself goes out
   }
 
   async reset() {
@@ -1444,7 +1485,7 @@ export class Employee extends EventEmitter {
     const k = this.colleagues?.board().tasks.find((x) => x.id === taskId);
     if (this.disposed || this.taskId !== taskId || !k || k.status !== "doing" || k.owner !== this.cfg.id) return this.forgetRetry(r.key);
     // in a meeting, sick, or busy with something else: looked at again a little later
-    if (this.busy || this.sick || this.inMeeting) { r.timer = setTimeout(() => this.runRetry(), RETRY_DELAYS_MS[0]); return; }
+    if (this.busy || this.sick || this.inMeeting || this.halt) { r.timer = setTimeout(() => this.runRetry(), RETRY_DELAYS_MS[0]); return; }
     this.retry = undefined;
     this.push({ role: "activity", text: tt("server.retry.now", "Trying again (retry {attempt}/{max}).", { attempt: this.retries.get(r.key) ?? 1, max: RETRY_DELAYS_MS.length }), ts: Date.now() });
     const note = tt("server.retry.lead", "[pixel-office: your previous turn stopped on a temporary provider error. This is a new attempt: continue the task where you left off and do not redo what is already done.]");

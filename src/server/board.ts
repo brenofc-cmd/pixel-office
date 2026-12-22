@@ -18,6 +18,8 @@ export interface Task {
   review?: boolean;   // the owner cannot close it: "done" from the owner becomes "review" until the boss or the project manager approves
   after?: number[];   // tasks that must be done before this one can start
   autoStart?: string; // a start was approved (by this employee id or "user") while prerequisites were open: it begins by itself once they are done
+  startedBy?: string; // who approved its last start (an employee id or "user"): kept when a restart cuts it short
+  capWait?: true;     // approved, held back by the daily cap after a resume: it begins when the cap allows
   session?: string;   // the Claude session this task runs in, so a task sent back from review continues where it stopped
   objectiveId?: number; // the objective of the day it belongs to (objectives.ts)
   doneWhen?: string;   // how to tell it is finished, as approved with the plan
@@ -240,13 +242,15 @@ export class Board extends EventEmitter {
   }
 
   // Bookkeeping that is not a change of the task itself: no "updated" stamp.
-  markTask(id: number, patch: { autoStart?: string | null; session?: string | null; returns?: number; needsBoss?: true }) {
+  markTask(id: number, patch: { autoStart?: string | null; session?: string | null; returns?: number; needsBoss?: true; startedBy?: string; capWait?: boolean }) {
     const task = this.data.tasks.find((x) => x.id === id);
     if (!task) return;
     if (patch.autoStart !== undefined) { if (patch.autoStart) task.autoStart = patch.autoStart; else delete task.autoStart; }
     if (patch.session !== undefined) { if (patch.session) task.session = patch.session; else delete task.session; }
     if (patch.returns !== undefined) task.returns = patch.returns;
     if (patch.needsBoss) task.needsBoss = true;
+    if (patch.startedBy !== undefined) task.startedBy = patch.startedBy;
+    if (patch.capWait !== undefined) { if (patch.capWait) task.capWait = true; else delete task.capWait; }
     this.save();
   }
 
@@ -262,8 +266,12 @@ export class Board extends EventEmitter {
     if (patch.review !== undefined) { if (patch.review) task.review = true; else delete task.review; }
     if (patch.after) { const deps = [...new Set(patch.after)].filter((d) => d !== id && this.data.tasks.some((x) => x.id === d)); if (deps.length) task.after = deps; else delete task.after; }
     const edited = before !== JSON.stringify([task.title, task.detail, !!task.review, task.after ?? []]);
-    if (task.status !== "todo") delete task.autoStart;
-    if (by === "user" && task.status !== prev) delete task.needsBoss;
+    if (task.status !== "todo") { delete task.autoStart; delete task.capWait; }
+    if (by === "user" && task.status !== prev && task.needsBoss) {
+      delete task.needsBoss;
+      // handed back to "todo": approved to begin again, and the returns are counted from zero
+      if (task.status === "todo") { delete task.returns; task.autoStart = "user"; }
+    }
     if (patch.note?.trim()) task.notes.push({ ts: Date.now(), by, text: patch.note.trim().slice(0, 2000) });
     task.updated = Date.now();
     this.save();

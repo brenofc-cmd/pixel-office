@@ -12,6 +12,26 @@ import { FAKE_CLAUDE, fakePlan } from "./lib/fake-claude.mjs";
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), "..");
 
+// ---- an owner taking a delivery back does not reset the limit of calls to the project manager ----
+{
+  const load = (m) => import(pathToFileURL(path.join(root, "dist/server", m)).href);
+  const { initRuntime } = await load("runtime.js"), { Translator, loadLocale } = await load("i18n.js");
+  initRuntime({}, new Translator(loadLocale("en").data));
+  const { Board } = await load("board.js"), { Objectives } = await load("objectives.js");
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "po-limit-"));
+  const board = new Board(dir), objectives = new Objectives(dir);
+  objectives.create("Limit", "");
+  objectives.submitPlan(["a", "b"].map((n) => ({ title: n, detail: n, owner: "ana", doneWhen: n, after: [] })), ["ana"]);
+  const [k] = objectives.approve(board, ["ana"], "pm", "Done when");
+  board.on("status", (t, _prev, by) => objectives.taskChanged(t, by));
+  const call = () => { let over; objectives.review(board, "pm", () => true, (_k, _still, o) => { over = o; }); return over; };
+  board.updateTask(k.id, { status: "review" }, "ana");
+  assert.equal(call()(true), false);
+  for (const status of ["doing", "review", "todo", "review"]) board.updateTask(k.id, { status }, "ana");
+  assert.equal(call()(true), true, "the second call without a decision leaves it to the boss");
+  assert.equal(k.needsBoss, true);
+}
+
 // ---- without the variable nothing changes ----
 delete process.env.PIXEL_OFFICE_SDK_EXECUTABLE;
 const { sdkOptions } = await import(pathToFileURL(path.join(root, "dist/server/sdk.js")).href);
@@ -33,14 +53,17 @@ let port;
 for (let p = 4880; p <= 4889 && !port; p++) if (await free(p)) port = p;
 assert.ok(port, "no free port between 4880 and 4889");
 
-const server = spawn(process.execPath, [path.join(root, "bin/pixel-office.js"), "--global", "--no-open", "--port", String(port)], {
+let server, out = "";
+const boot = () => {
+  server = spawn(process.execPath, [path.join(root, "bin/pixel-office.js"), "--global", "--no-open", "--port", String(port)], {
   stdio: ["ignore", "pipe", "pipe"],
-  env: { ...process.env, HOME: base, USERPROFILE: base, PIXEL_OFFICE_HOME: path.join(base, "office"), PIXEL_OFFICE_SAMPLES: "1", PIXEL_OFFICE_SICK_CHANCE: "0",
+  env: { ...process.env, HOME: base, USERPROFILE: base, PIXEL_OFFICE_HOME: path.join(base, "office"), PIXEL_OFFICE_SAMPLES: "1", PIXEL_OFFICE_SICK_CHANCE: "0", PIXEL_OFFICE_STUCK_CHECK_MS: "200", PIXEL_OFFICE_STUCK_MS: "400",
     PIXEL_OFFICE_SDK_EXECUTABLE: FAKE_CLAUDE, PIXEL_OFFICE_FAKE_LOG: events, PIXEL_OFFICE_CLAUDE_BIN: agents, PIXEL_OFFICE_CLAUDE_DIR: base },
-});
-let out = "";
-server.stdout.on("data", (d) => { out += d; });
-server.stderr.on("data", (d) => { out += d; });
+  });
+  server.stdout.on("data", (d) => { out += d; });
+  server.stderr.on("data", (d) => { out += d; });
+};
+boot();
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const until = async (test, what) => {
   for (let i = 0; i < 200; i++) { const r = await test(); if (r) return r; await sleep(100); }
@@ -138,6 +161,229 @@ try {
   await call("PUT", `${api}/employees/${pm.id}`, { manager: false });
   await becomes("Orphan", "blocked");
   assert.equal((await tasks()).Orphan.needsBoss, true, "no project manager: the boss's");
+
+  // ---- pause, stop all, resume: nothing begins by itself (the server is restarted while halted, too) ----
+  const messages = () => log().filter((e) => e.event === "message").length;
+  const said = (text) => log().filter((e) => e.event === "message" && e.text.includes(text)).length;
+  const team = () => call("GET", `${api}/employees`);
+  const calm = async (what) => { await until(async () => (await team()).every((e) => e.status === "idle"), `somebody is still busy: ${what}`); };
+  // nothing new reaches a model for a while (the stuck check runs several times meanwhile)
+  const still = async (what) => { const n = messages(); await sleep(1200); assert.equal(messages(), n, `something began by itself: ${what}`); };
+  const refused = async (route, body) => {
+    const res = await fetch(url + api + route, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body ?? {}) });
+    assert.equal(res.status, 409, `${route} while halted`);
+    assert.match((await res.json()).error, /Resume the office first/);
+  };
+  const connect = async () => {
+    ws = new WebSocket(`ws://127.0.0.1:${port}`);
+    ws.on("message", (d) => { const m = JSON.parse(d); seen[m.type] = m; });
+    await new Promise((res, rej) => { ws.once("open", res); ws.once("error", rej); });
+  };
+  const restart = async () => {
+    ws.close();
+    await call("POST", "/api/shutdown");
+    await until(() => server.exitCode !== null, "server still running");
+    boot();
+    await until(() => fetch(`${url}/api/options`).then((r) => r.ok, () => false), "server did not come back");
+    await connect();
+  };
+  const add = async (title, owner, directive, after = []) => call("POST", `${api}/board/tasks`, { owner: owner.id, title, detail: directive, after });
+  const start = (k) => call("POST", `${api}/board/tasks/${k.id}/start`);
+  const timedStop = async () => { const t0 = Date.now(); const b = await call("POST", `${api}/stop-all`); assert.ok(Date.now() - t0 < 5000, "stop all took too long"); assert.equal(b.halt, "stop"); };
+
+  await call("PUT", `${api}/employees/${pm.id}`, { manager: true });
+  await call("POST", `${api}/objective/cancel`);
+  send({ type: "interrupt", id: pm.id }); // still on the check it was given before being relieved
+  await calm("before the halts");
+
+  // pause while tasks run: the running turn goes on, what waits for it does not begin
+  const x = await add("X", ana, "fake:wait");
+  const y = await add("Y", bia, "fake:wait", [x.id]);
+  const z = await add("Z", ana, "fake:wait");
+  await start(x); await start(y); await start(z);
+  await until(() => begun(x) === 1, "X did not begin");
+  assert.equal((await call("POST", `${api}/pause`)).halt, "pause");
+  await refused(`/board/tasks/${z.id}/start`);
+  await refused("/board/start-all", { owner: ana.id });
+  await refused("/board/discover");
+  await refused("/objective", { title: "No" });
+  assert.equal((await tasks()).X.status, "doing", "pause leaves the running turn alone");
+  send({ type: "send", id: bia.id, text: "hello while paused" });
+  await until(() => said("hello while paused") === 1, "the chat must go on while paused");
+  await call("PUT", `${api}/board/tasks/${x.id}`, { status: "done" });
+  send({ type: "interrupt", id: ana.id }); // ends the fake's endless turn
+  await calm("paused");
+  await call("PUT", `${api}/board/mode`, { mode: "auto" });
+  await still("paused, on its own");
+  await call("PUT", `${api}/board/mode`, { mode: "manual" });
+  assert.deepEqual([begun(y), begun(z)], [0, 0]);
+  await call("POST", `${api}/resume`);
+  await until(() => begun(y) === 1 && begun(z) === 1, "resume did not start what was approved");
+  assert.equal((await board()).halt, undefined);
+
+  // restart while paused, with tasks running
+  await call("POST", `${api}/pause`);
+  await restart();
+  assert.equal((await board()).halt, "pause", "the pause survives a restart");
+  assert.deepEqual([(await tasks()).Y.status, (await tasks()).Z.status], ["todo", "todo"]);
+  await still("restarted paused");
+  await call("POST", `${api}/resume`);
+
+  // stop all while tasks run, one queued behind
+  await start(y); await start(z);
+  await until(() => begun(y) === 2 && begun(z) === 2, "Y and Z are not running");
+  const w = await add("W", ana, "fake:wait");
+  await start(w);
+  send({ type: "send", id: bia.id, text: "queued before the stop" });
+  await until(async () => (await team()).find((e) => e.id === bia.id).queued === 1, "the message is not queued");
+  await timedStop();
+  await calm("stopped");
+  now = await tasks();
+  for (const k of [now.Y, now.Z]) {
+    assert.deepEqual([k.status, k.autoStart], ["todo", undefined]);
+    assert.ok(k.session && /Stopped by the boss/.test(k.notes.at(-1).text), "session kept, noted as stopped");
+  }
+  await refused(`/board/tasks/${y.id}/start`);
+  await still("stopped");
+  assert.equal(said("queued before the stop"), 0);
+  await restart();
+  assert.equal((await board()).halt, "stop", "the stop survives a restart");
+  await still("restarted stopped");
+  assert.equal((await call("POST", `${api}/pause`)).halt, "stop", "a stopped office is not merely paused");
+  send({ type: "send", id: ana.id, text: "only this now" });
+  await until(() => said("only this now") === 1, "the boss's new message must be answered while stopped");
+  await calm("after the boss's message");
+  await still("stopped, after a chat turn");
+  await call("POST", `${api}/resume`);
+  await until(() => begun(w) === 1 && said("queued before the stop") === 1, "resume did not start the approved task and send the queued message");
+  assert.deepEqual([(await tasks()).Y.status, (await tasks()).Z.status], ["todo", "todo"], "what was stopped waits for Start");
+  await timedStop();
+  await call("POST", `${api}/resume`);
+  await calm("after the tasks");
+
+  // stop all while the plan is being made
+  await call("POST", `${api}/objective`, { title: "Plan me", doneWhen: "fake:wait" });
+  await until(() => said("Plan me") === 1, "the planning did not begin");
+  await timedStop();
+  await calm("planning stopped");
+  assert.equal((await board()).objective.status, "rascunho");
+  await refused("/objective/adjust", {});
+  await refused("/objective/approve");
+  await call("POST", `${api}/resume`);
+  await sleep(1000); // the manager may hear the news it has, but the plan is not asked for again by itself
+  assert.equal(said("Plan me"), 1);
+  await calm("after the resume");
+  await call("POST", `${api}/objective/cancel`);
+
+  // stop all (with a restart) and pause while the project manager checks a delivery
+  await run("Reviewed", [item("Reviewed", ana, [], "fake:done", "fake:wait"), item("Later", bia, [1], "fake:done")]);
+  await until(async () => checks((await tasks()).Reviewed ?? {}) === 1, "no check");
+  const reviewed = (await tasks()).Reviewed;
+  await timedStop();
+  await calm("review stopped");
+  assert.equal((await board()).objective.status, "pausado");
+  await restart();
+  await still("restarted during a stopped review");
+  await call("POST", `${api}/resume`);
+  await until(() => checks(reviewed) === 2, "the check was not asked again");
+  await call("POST", `${api}/pause`);
+  send({ type: "interrupt", id: pm.id });
+  await calm("review paused");
+  await still("paused after a check without a decision");
+  await call("POST", `${api}/objective/resume`);
+  await until(() => checks(reviewed) === 3, "/objective/resume resumes the office");
+  assert.equal((await board()).halt, undefined);
+  assert.equal(begun((await tasks()).Later), 0);
+  await call("POST", `${api}/objective/cancel`);
+  send({ type: "interrupt", id: pm.id });
+  await calm("after the reviews");
+
+  // stop all during a meeting that is closing: no summary
+  send({ type: "meeting_close" });
+  delete seen.meeting;
+  send({ type: "meeting_start", topic: "Halt", ids: [ana.id, bia.id], interrupt: true });
+  await until(() => seen.meeting?.meeting?.participants.every((p) => p.joined), "nobody joined");
+  send({ type: "meeting_say", text: "stay: fake:wait" });
+  await until(() => said("stay: fake:wait") === 2, "the question did not arrive");
+  send({ type: "meeting_end", summary: true });
+  await until(() => seen.meeting.meeting.closing, "not closing");
+  await timedStop();
+  await until(() => seen.meeting.meeting.endedAt && !seen.meeting.meeting.summarizing, "the meeting did not end");
+  assert.equal(seen.meeting.meeting.summary, undefined);
+  await calm("meeting stopped");
+  await still("stopped meeting");
+  await call("POST", `${api}/resume`);
+
+  // handed back by the boss: the given-up task begins again, and its returns are counted from zero
+  await run("Again", [item("Again", bia, [], "fake:done", "fake:return"), item("Rest", ana, [1], "fake:done")]);
+  await becomes("Again", "blocked");
+  const again = (await tasks()).Again;
+  assert.equal(begun(again), 2);
+  await calm("given up");
+  await call("PUT", `${api}/board/tasks/${again.id}`, { status: "todo" });
+  await until(async () => begun(again) === 4 && (await tasks()).Again.status === "blocked", "it did not begin again with two new chances");
+
+  // ---- halted: messages between colleagues, a discovery round, and the daily cap ----
+  const tool = (name, args) => `fake:tool=${Buffer.from(JSON.stringify({ name, args })).toString("base64")}`;
+  const answers = (name) => log().filter((e) => e.event === "tool" && e.name === name);
+  const mail = async (from, note) => {
+    const n = answers("message_colleague").length;
+    send({ type: "send", id: from.id, text: tool("message_colleague", { to: ana.name, message: note }) });
+    await until(() => answers("message_colleague").length > n, `no answer to ${note}`);
+    return answers("message_colleague").at(-1);
+  };
+  await calm("before the messages");
+  await call("POST", `${api}/pause`);
+  assert.equal((await mail(pm, "ceo-paused")).ok, true, "paused, the project manager may still write");
+  await until(() => said("ceo-paused") === 1, "the message did not arrive"); // (the directive carries it encoded)
+  await calm("paused mail");
+  await timedStop();
+  for (const [from, note] of [[pm, "ceo-stopped"], [bia, "peer-stopped"]]) {
+    const r = await mail(from, note);
+    assert.equal(r.ok, false);
+    assert.match(r.text, /nothing was delivered/);
+    assert.equal(said(note), 0, "it reached a model");
+    await calm(note);
+  }
+  await call("POST", `${api}/resume`);
+  await calm("mail resumed");
+
+  // stop all with a discovery round whose call is still queued: the round is over
+  await call("POST", `${api}/objective/cancel`).catch(() => {}); // (refused when it is already over)
+  await calm("before the round");
+  for (const k of (await board()).tasks) await call("PUT", `${api}/board/tasks/${k.id}`, { status: "done" });
+  await calm("board closed");
+  send({ type: "send", id: pm.id, text: "hold: fake:wait" });
+  await until(() => said("hold: fake:wait") === 1, "the manager is not busy");
+  await call("POST", `${api}/board/discover`);
+  assert.equal((await board()).cycle.phase, "discovering");
+  await timedStop();
+  assert.equal((await board()).cycle.phase, "idle");
+  await call("POST", `${api}/resume`);
+  await calm("round stopped");
+
+  // pause, restart, cap reached, resume: nothing begins until the cap allows it
+  await call("PUT", `${api}/board/mode`, { mode: "auto" });
+  await calm("auto");
+  const dear = await add("Dear", ana, "fake:wait");
+  await sleep(500);
+  if ((await tasks()).Dear.status === "todo") await start(dear);
+  await until(() => begun(dear) === 1, "Dear did not begin");
+  await call("POST", `${api}/pause`);
+  await restart();
+  await call("PUT", `${api}/costs/cap`, { daily: 0.01 });
+  await call("POST", `${api}/resume`);
+  await sleep(1200);
+  assert.deepEqual([(await tasks()).Dear.status, begun(dear)], ["todo", 1], "began past the cap");
+  await restart();
+  await sleep(1200);
+  assert.equal(begun(dear), 1, "a restart began it past the cap");
+  await call("PUT", `${api}/costs/cap`, { daily: 0 });
+  await until(() => begun(dear) === 2, "it did not begin once the cap allowed it");
+  await timedStop();
+  await call("PUT", `${api}/board/mode`, { mode: "manual" });
+  await call("POST", `${api}/resume`);
+  await calm("after the cap");
 
   // ---- nothing is left behind ----
   ws.close();

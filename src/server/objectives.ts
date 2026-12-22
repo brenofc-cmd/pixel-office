@@ -217,8 +217,13 @@ export class Objectives extends EventEmitter {
     for (const k of left) leaveToBoss(board, k.id, t("server.objective.noCeo", { id: k.id }), "system");
     return left;
   }
-  // A task left review: its next delivery is a new one.
-  taskChanged(k: Task) { if (k.status !== "review") { this.asked.delete(k.id); this.undecided.delete(k.id); } }
+  // A task left review: its next delivery is a new one. Not when its own owner took it back: the calls already made for it
+  // still count (and the one that may be out stays), so an owner cannot reset the limit of MAX_REVIEW_CALLS.
+  taskChanged(k: Task, by?: string) {
+    if (k.status === "review" || (by === k.owner && k.status !== "done")) return;
+    this.asked.delete(k.id);
+    this.undecided.delete(k.id);
+  }
 
   // The board changed: all tasks done = objective done; no task left at all = closed.
   settle(board: Board) {

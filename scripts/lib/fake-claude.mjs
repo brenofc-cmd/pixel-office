@@ -7,6 +7,7 @@
 //   fake:approve             the project manager's check: update_task {status: "done"} on that task
 //   fake:return              sends that task back (status "todo" with a note); fake:return-once approves it the second time
 //   fake:pass                answers without deciding anything
+//   fake:tool=<base64 JSON>  calls the office tool {name, args}
 // PIXEL_OFFICE_FAKE_LOG, if set, receives one JSON line per event: {pid, event: "start" | "message" | "tool" | "interrupt", ...}.
 import fs from "node:fs";
 import path from "node:path";
@@ -48,9 +49,11 @@ function main() {
   async function turn(text) {
     log("message", { text });
     emit({ type: "system", subtype: "init", model, cwd: process.cwd(), tools: [], mcp_servers: [], permissionMode: "default" });
+    const call = /fake:tool=([A-Za-z0-9+/=]+)/.exec(text);
     const found = /fake:(plan=([A-Za-z0-9+/=]+)|done|wait|approve|return-once|return|pass)/.exec(text);
     let answer = "ok (fake)", interrupted = false;
-    if (found?.[2]) answer = await tool("submit_plan", { tasks: JSON.parse(Buffer.from(found[2], "base64").toString("utf8")) });
+    if (call) { const { name, args } = JSON.parse(Buffer.from(call[1], "base64").toString("utf8")); answer = await tool(name, args); }
+    else if (found?.[2]) answer = await tool("submit_plan", { tasks: JSON.parse(Buffer.from(found[2], "base64").toString("utf8")) });
     else if (["done", "approve", "return", "return-once"].includes(found?.[1])) {
       const id = [...text.slice(0, found.index).matchAll(/#(\d+)/g)].at(-1)?.[1];
       const back = found[1] === "return" || (found[1] === "return-once" && !returned.has(id));
