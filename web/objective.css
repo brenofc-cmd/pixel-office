@@ -1,0 +1,44 @@
+/* Open the day: the button in the top bar and its screen (objective.js) */
+#btnObjective { position: relative; }
+#btnObjective .badge { background: var(--error); color: #fff; border: 0; font-size: 10px; font-weight: 600; min-width: 16px; height: 16px; border-radius: 8px; display: inline-grid; place-items: center; padding: 0 4px; margin-left: 2px; }
+#btnObjective .badge[hidden] { display: none; }
+#btnObjective.attention { border-color: var(--accent); color: var(--accent); animation: obj-pulse 1.6s ease-in-out infinite; }
+@keyframes obj-pulse { 0%, 100% { box-shadow: 0 0 0 0 rgba(255, 209, 102, 0); } 50% { box-shadow: 0 0 10px 2px rgba(255, 209, 102, .65); } }
+@media (prefers-reduced-motion: reduce) { #btnObjective.attention { animation: none; box-shadow: 0 0 8px 1px rgba(255, 209, 102, .5); } }
+@media (max-width: 1400px) { #btnObjective .obj-btn-label { display: none; } }
+
+.obj-card { width: min(680px, 96vw); overflow-wrap: anywhere; }
+.obj-head h3 { margin: 8px 0 4px; font-size: 16px; color: var(--text); text-transform: none; letter-spacing: 0; line-height: 1.4; }
+.obj-st { display: inline-block; border: 1px solid var(--line); border-radius: 999px; padding: 2px 10px; font-size: 11px; color: var(--muted); }
+.obj-st-aguardando_aprovacao, .obj-st-pausado { color: var(--accent); border-color: var(--accent); }
+.obj-st-em_andamento, .obj-st-concluido { color: var(--working); border-color: var(--working); }
+.obj-done, .obj-after, .obj-detail { font-size: 12px; color: var(--muted); line-height: 1.5; margin-top: 4px; }
+.obj-done b { font-weight: 600; }
+.obj-detail { white-space: pre-line; color: var(--text); opacity: .85; }
+.obj-form { margin-top: 14px; }
+.obj-form textarea { width: 100%; }
+.obj-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; margin-top: 14px; }
+.obj-leave { margin-left: auto; }
+.obj-sure { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; width: 100%; padding: 10px 12px; border: 1px solid var(--error); border-radius: 10px; }
+.obj-sure span { flex: 1 1 220px; line-height: 1.5; }
+.obj-notice { display: grid; justify-items: center; gap: 8px; text-align: center; padding: 26px 8px; line-height: 1.6; }
+.obj-ico { font-size: 28px; }
+.obj-banner, .obj-error, .obj-quote { margin: 12px 0 0; padding: 10px 12px; border: 1px solid var(--accent); border-radius: 10px; line-height: 1.5; }
+.obj-error { margin: 0 0 12px; border-color: var(--error); color: var(--error); }
+.obj-quote { border-color: var(--line); color: var(--muted); font-size: 12px; }
+.obj-list { display: grid; gap: 8px; margin: 14px 0 0; padding: 0; list-style: none; counter-reset: obj; }
+.obj-item { padding: 10px 12px; background: var(--bg); border: 1px solid var(--line); border-radius: 10px; }
+ol.obj-list .obj-item { counter-increment: obj; }
+ol.obj-list .obj-item-top b::before { content: counter(obj) ". "; color: var(--accent); }
+.obj-item-top { display: flex; align-items: baseline; flex-wrap: wrap; gap: 8px; }
+.obj-item-top > b, .obj-link { flex: 1 1 200px; font-weight: 600; }
+.obj-link { background: none; border: 0; padding: 0; color: var(--text); font: inherit; font-weight: 600; text-align: left; cursor: pointer; }
+.obj-link:hover { color: var(--accent); }
+.obj-owner { font-size: 11px; border: 1px solid var(--line); border-radius: 999px; padding: 1px 8px; color: var(--accent); }
+.obj-status { font-size: 11px; color: var(--muted); }
+.obj-task-done { opacity: .7; }
+.obj-task-done .obj-status, .obj-task-doing .obj-status { color: var(--working); }
+.obj-task-blocked .obj-status { color: var(--error); }
+.obj-wait { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px; margin-top: 8px; font-size: 12px; color: var(--waiting); }
+.obj-bar { height: 8px; margin: 14px 0 4px; background: var(--bg); border: 1px solid var(--line); border-radius: 999px; overflow: hidden; }
+.obj-bar i { display: block; height: 100%; background: var(--working); }
