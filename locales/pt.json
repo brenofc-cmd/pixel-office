@@ -109,7 +109,8 @@
       }
     },
     "halt": {
-      "resumeFirst": "Retome o escritório primeiro."
+      "resumeFirst": "Retome o escritório primeiro.",
+      "notDelivered": "O escritório está parado: nada foi entregue."
     },
     "proof": {
       "fieldDesc": "Prova do trabalho, enviada ao concluir; o escritório a confere. commit: o hash. file: um caminho na sua pasta de trabalho. test: o escritório roda o comando de teste do chefe (sem ref).",
@@ -1421,7 +1422,9 @@
         "working": "trabalhando",
         "waiting": "espera você",
         "idle": "livre"
-      }
+      },
+      "minutes": "{n} min",
+      "hours": "{n} h"
     },
     "control": {
       "waiting": "Esperando você ({n})",
