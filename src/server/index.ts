@@ -31,6 +31,7 @@ import { RunLog, sessionTranscript, type RunStatus } from "./runs.js";
 import { getQuota, onQuota } from "./quota.js";
 import { watchVisitors } from "./claude-sessions.js";
 import { Objectives, ObjectiveError, type Objective, type PlanItem, givenUp } from "./objectives.js";
+import { closeDay, listReports, readReport, isReportDate, type ReportInput } from "./report.js";
 import type { Spend } from "./employee.js";
 
 const R = rootFromEnv();
@@ -183,8 +184,8 @@ function trackRun(o: OfficeRt, k: Task, prev: TaskStatus, by: string) {
 // A single office that became one of several keeps its data at dataDir until the next start (employees, the board and
 // meetings hold on to their folder, so nothing may move under them while they run); at that start, before anything is
 // opened, the first office's data is moved under dataDir/<id>: chat histories, state, board, meetings and attachments.
-const LEGACY_DATA = /^(history|meetings|attachments|(state|board)\.json(\.bak|\.corrupt-.+)?)$/;
-const RESERVED_OFFICE_IDS = new Set(["history", "meetings", "attachments"]);
+const LEGACY_DATA = /^(history|meetings|attachments|reports|(state|board)\.json(\.bak|\.corrupt-.+)?)$/;
+const RESERVED_OFFICE_IDS = new Set(["history", "meetings", "attachments", "reports"]);
 function migrateSingleOfficeData(dir: string) {
   const root = settings.dataDir;
   let entries: string[] = [];
@@ -1606,6 +1607,40 @@ r.delete("/employees/:id/skills/:skill", async (req: OReq, res) => {
   deleteSkill(e.cfg.pluginDir, req.params.skill ?? "");
   await e.applyConfig(e.cfg);
   res.json({ ok: true });
+});
+
+// ---- the report of the day (report.ts) ----
+const reportInput = (o: OfficeRt, now = Date.now()): ReportInput => {
+  const cwdOf = (id: string) => o.employees.get(id)?.cfg.cwd ?? o.def.cwd;
+  const spend = o.ledger.summary(1, () => undefined, now);
+  return {
+    now, tasks: structuredClone(o.board.tasks), ideas: o.board.ideas, objective: o.objectives.current(now), waitingOn: (k) => o.board.waitingOn(k),
+    events: o.events.since(new Date(now).setHours(0, 0, 0, 0) - 1, Number.MAX_SAFE_INTEGER),
+    spend: { cost: spend.today, codexTokens: spend.todayTokens.codex, byEmployee: spend.byEmployee },
+    capReached: capReached(o), halt: o.store.getMeta<"pause" | "stop">("_office", "halt") || undefined, hasManager: !!managerOf(o),
+    name: (id) => o.employees.get(id)?.cfg.name, cwdOf,
+    repos: [o.def.cwd, ...[...o.employees.values()].map((e) => e.cfg.baseCwd ?? e.cfg.cwd)],
+    testCommand: o.def.testCommand,
+  };
+};
+r.post("/day/close", async (req: OReq, res) => {
+  const o = officeOf(req);
+  if (!o) return res.status(404).json({ error: t("server.notFound") });
+  const report = await closeDay(o.store.dir, reportInput(o));
+  if (!report) return res.status(409).json({ error: t("server.report.busy") });
+  res.json(report);
+});
+r.get("/reports", (req: OReq, res) => {
+  const o = officeOf(req);
+  if (!o) return res.status(404).json({ error: t("server.notFound") });
+  res.json({ dates: listReports(o.store.dir) });
+});
+r.get("/reports/:date", (req: Request<{ office?: string; date: string }>, res) => {
+  const o = officeOf(req), date = String(req.params.date);
+  if (o && !isReportDate(date)) return res.status(400).json({ error: t("server.report.badDate") });
+  const markdown = o && readReport(o.store.dir, date);
+  if (markdown === undefined) return res.status(404).json({ error: t("server.notFound") });
+  res.json({ date, markdown });
 });
 
 app.use("/api/offices/:office", r);

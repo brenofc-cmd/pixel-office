@@ -17,6 +17,7 @@ export interface OfficeDef {
   cwd: string;
   extraEmployees: string[];
   theme: Theme;
+  testCommand?: string; // the only command a "test" proof runs (proof.ts); written by the boss in config.json
 }
 
 export interface OfficeSettings {
@@ -124,6 +125,7 @@ export function officeDefFromRaw(R: Root, o: Record<string, unknown>, i: number,
     cwd: o.cwd ? abs(String(o.cwd)) : rootCwd,
     extraEmployees: Array.isArray(o.employees) ? (o.employees as string[]).map(abs) : [],
     theme: (THEMES as readonly string[]).includes(String(o.theme)) ? (o.theme as Theme) : "default",
+    ...(typeof o.testCommand === "string" ? { testCommand: o.testCommand } : {}),
   };
 }
 
@@ -136,6 +138,7 @@ export function loadSettings(R: Root): OfficeSettings {
   const offices: OfficeDef[] = multiOffice
     ? (raw.offices as Array<Record<string, unknown>>).map((o, i) => officeDefFromRaw(R, o, i, rootCwd))
     : [{ id: "main", name: "", employeesDir: abs(String(merged.employeesDir)), cwd: rootCwd, extraEmployees: [], theme: (THEMES as readonly string[]).includes(String(merged.theme)) ? (merged.theme as Theme) : "default" }];
+  if (typeof merged.testCommand === "string") offices[0].testCommand ??= merged.testCommand;
   const ids = new Set<string>();
   for (const o of offices) {
     if (ids.has(o.id)) throw new Error(`config.json: office id "${o.id}" is used twice`);

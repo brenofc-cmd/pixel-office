@@ -420,6 +420,73 @@
       "liveYes": "son committen sonra, yani onu çalıştırıyor",
       "liveNo": "son committen önce, yani henüz onu çalıştırmıyor",
       "rule": "Durum sorulduğunda bu özete ve panoya güven, oturum başındaki bilgiye değil. Doğrulayamıyorsan tahmin etme, doğrulayamadığını söyle."
+    },
+    "report": {
+      "busy": "Gün zaten kapatılıyor. Birazdan yeniden deneyin.",
+      "badDate": "Geçersiz tarih: YYYY-AA-GG kullanın.",
+      "title": "{date} raporu",
+      "objective": "**Hedef:** {title} ({status})",
+      "noObjective": "**Hedef:** bugün yok",
+      "closedAt": "Kapanış saati: {time}",
+      "none": "Yok.",
+      "more": "ve {n} tane daha",
+      "verified": "doğrulandı: {reason}",
+      "unverified": "doğrulanmadı: {reason}",
+      "testElsewhere": "test yalnızca başka bir çalışanın klasöründe çalıştı",
+      "agentNote": "ajanın notu (doğrulanmadı)",
+      "objectiveOpen": "\"{title}\" hedefi: {why}",
+      "noGit": "Klasör bir git deposu değil.",
+      "cost": "Bugün: US$ {cost}",
+      "tokens": "Codex: {n} token",
+      "section": {
+        "done": "Tamamlanan",
+        "left": "Tamamlanmayan",
+        "decisions": "Sizin kararlarınız",
+        "cost": "Harcama",
+        "git": "Git: bugünün commit'leri",
+        "tests": "Testler",
+        "tomorrow": "Yarın"
+      },
+      "status": {
+        "rascunho": "planlanıyor",
+        "aguardando_aprovacao": "onayınızı bekliyor",
+        "em_andamento": "sürüyor",
+        "pausado": "duraklatıldı",
+        "concluido": "tamamlandı",
+        "encerrado": "kapatıldı"
+      },
+      "why": {
+        "pause": "ofis duraklatıldı",
+        "stop": "ofis durduruldu",
+        "boss": "sizi bekliyor",
+        "blocked": "engellendi",
+        "review": "incelemede",
+        "doing": "sürüyor",
+        "waits": "{list} bağımlılığı var",
+        "cap": "günlük sınıra ulaşıldı",
+        "objectivePaused": "hedef duraklatıldı",
+        "todo": "başlanmadı"
+      },
+      "decide": {
+        "plan": "\"{title}\" planını onaylayın veya değiştirin",
+        "stuck": "#{id} {title}: ne yapılacağına karar verin",
+        "review": "#{id} {title}: onaylayın veya geri gönderin"
+      },
+      "test": {
+        "passed": "`{command}` geçti",
+        "failed": "`{command}` başarısız oldu",
+        "timeout": "`{command}` süre sınırını aştı",
+        "noCommand": "Test komutu ayarlanmamış.",
+        "notAsked": "Biten hiçbir görev testi istemedi."
+      },
+      "next": {
+        "decide": "Bekleyen kararları verin ({n})",
+        "unblock": "{list} engelini kaldırın",
+        "resume": "\"{title}\" hedefine devam edin",
+        "check": "Doğrulanmayan teslimleri kontrol edin ({n})",
+        "ideas": "Yeni fikirlere bakın ({n})",
+        "fresh": "Yeni bir hedef açın"
+      }
     }
   },
   "rooms": {
@@ -5777,6 +5844,29 @@
       },
       "team": "Ekip şu an",
       "noTeam": "Henüz çalışan yok"
+    },
+    "report": {
+      "button": "Günü kapat",
+      "tip": "Günü kapat ve günlük raporları oku",
+      "title": "Günlük rapor",
+      "dismiss": "Pencereyi kapat",
+      "close": "Günü kapat",
+      "closeAgain": "Günü yeniden kapat",
+      "overwrite": "Bu, bugünün raporunun yerine geçer.",
+      "closing": "Gün kapatılıyor…",
+      "loading": "Yükleniyor…",
+      "empty": "Henüz hiçbir gün kapatılmadı.",
+      "emptyHint": "Günü kapatmak; yapılanları, kalanları ve sıradaki işleri anlatan bir rapor yazar.",
+      "today": "Bugünün raporu · {date}",
+      "past": "Önceki gün · {date}",
+      "todayTag": "(bugün)",
+      "days": "Günler",
+      "working": "Günü kapatmak ajanları durdurmaz: devam eden iş var.",
+      "errorList": "Raporlar yüklenemedi: {message}",
+      "errorDay": "Bu rapor yüklenemedi: {message}",
+      "errorClose": "Gün kapatılamadı: {message}",
+      "busy": "Gün zaten kapatılıyor. Birazdan yeniden deneyin.",
+      "retry": "Yeniden dene"
     }
   }
 }

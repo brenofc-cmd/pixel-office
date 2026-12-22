@@ -14,6 +14,9 @@ Agente: dev-backend. Entrega 3. Depende de: 014 e 017.
 - Fechar de novo no mesmo dia sobrescreve. Só se fecha hoje. Objetivo aberto não muda de estado: aparece como não concluído
 - Amanhã, sem modelo, até 3 itens: decisões pendentes; travadas; retomar o objetivo; conferir não verificados; ideias novas.
   Sem nada: "Abrir um novo objetivo"
+- `GET /reports/:date`: 400 com data fora do formato, 404 sem relatório daquele dia
+- `testCommand` vale em `offices[].testCommand` ou na raiz do `config.json` (escritório único; o primeiro, se virar vários)
+- O teste roda uma vez por fechamento, na pasta do primeiro dono que o pediu; dono com outra pasta sai "não verificado"
 
 ## Arquivos permitidos
 

@@ -420,6 +420,73 @@
       "liveYes": "after the last commit, so it runs it",
       "liveNo": "before the last commit, so it does not run it yet",
       "rule": "When asked about the state, trust this summary and the board, not what you knew at the start of the session. If you cannot verify something, do not guess: say you could not verify it."
+    },
+    "report": {
+      "busy": "The day is already being closed. Try again in a moment.",
+      "badDate": "Invalid date: use YYYY-MM-DD.",
+      "title": "Report of {date}",
+      "objective": "**Objective:** {title} ({status})",
+      "noObjective": "**Objective:** none today",
+      "closedAt": "Closed at {time}",
+      "none": "Nothing.",
+      "more": "and {n} more",
+      "verified": "verified: {reason}",
+      "unverified": "not verified: {reason}",
+      "testElsewhere": "the test ran only in another employee's folder",
+      "agentNote": "agent's note (not verified)",
+      "objectiveOpen": "Objective \"{title}\": {why}",
+      "noGit": "The folder is not a git repository.",
+      "cost": "Today: US$ {cost}",
+      "tokens": "Codex: {n} tokens",
+      "section": {
+        "done": "Done",
+        "left": "Not done",
+        "decisions": "Your decisions",
+        "cost": "Spend",
+        "git": "Git: today's commits",
+        "tests": "Tests",
+        "tomorrow": "Tomorrow"
+      },
+      "status": {
+        "rascunho": "being planned",
+        "aguardando_aprovacao": "waiting for your approval",
+        "em_andamento": "in progress",
+        "pausado": "paused",
+        "concluido": "done",
+        "encerrado": "closed"
+      },
+      "why": {
+        "pause": "the office is paused",
+        "stop": "the office is stopped",
+        "boss": "waiting for you",
+        "blocked": "blocked",
+        "review": "in review",
+        "doing": "in progress",
+        "waits": "depends on {list}",
+        "cap": "daily cap reached",
+        "objectivePaused": "objective paused",
+        "todo": "not started"
+      },
+      "decide": {
+        "plan": "Approve or adjust the plan for \"{title}\"",
+        "stuck": "#{id} {title}: decide what to do",
+        "review": "#{id} {title}: approve or send back"
+      },
+      "test": {
+        "passed": "`{command}` passed",
+        "failed": "`{command}` failed",
+        "timeout": "`{command}` went past the time limit",
+        "noCommand": "No test command configured.",
+        "notAsked": "No finished task asked for the test."
+      },
+      "next": {
+        "decide": "Make the pending decisions ({n})",
+        "unblock": "Unblock {list}",
+        "resume": "Resume the objective \"{title}\"",
+        "check": "Check the unverified deliveries ({n})",
+        "ideas": "Look at the new ideas ({n})",
+        "fresh": "Open a new objective"
+      }
     }
   },
   "rooms": {
@@ -5832,6 +5899,29 @@
       },
       "team": "Team now",
       "noTeam": "No employees yet"
+    },
+    "report": {
+      "button": "Close the day",
+      "tip": "Close the day and read the daily reports",
+      "title": "Daily report",
+      "dismiss": "Close window",
+      "close": "Close the day",
+      "closeAgain": "Close the day again",
+      "overwrite": "This replaces today's report.",
+      "closing": "Closing the day…",
+      "loading": "Loading…",
+      "empty": "No day has been closed yet.",
+      "emptyHint": "Closing the day writes a report of what was done, what was left and what comes next.",
+      "today": "Today's report · {date}",
+      "past": "Previous day · {date}",
+      "todayTag": "(today)",
+      "days": "Days",
+      "working": "Closing the day does not stop the agents: work is still in progress.",
+      "errorList": "Could not load the reports: {message}",
+      "errorDay": "Could not load this report: {message}",
+      "errorClose": "Could not close the day: {message}",
+      "busy": "The day is already being closed. Try again in a moment.",
+      "retry": "Try again"
     }
   }
 }
