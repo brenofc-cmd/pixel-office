@@ -29,8 +29,10 @@ Tarefas: 007 a 010 em [tarefas/](tarefas/).
 
 - Painel do objetivo: progresso, tarefa e estado de cada funcionário, o que espera pelo dono, gasto do dia e cota usada
 - Pausar: não inicia novas tarefas. Parar tudo: interrompe também os turnos em andamento.
+- O CEO comanda e confere (pedido do dono em 2026-12-22): cada tarefa entregue passa pela revisão dele contra o critério de pronto.
+  Ele aprova ou devolve dizendo o que falta. Na segunda devolução da mesma tarefa, para e chama o dono
 
-**Pronto quando:** sem abrir nenhum chat, o dono sabe quem faz o quê, o que travou e quanto gastou.
+**Pronto quando:** sem abrir nenhum chat, o dono sabe quem faz o quê, o que travou e quanto gastou. Nenhuma tarefa do plano fecha sem a revisão do CEO.
 
 Tarefas: a definir no início da entrega.
 

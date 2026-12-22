@@ -39,3 +39,5 @@ Uma linha por decisão, com data e motivo.
 | 2026-12-22 | Entregas seguidas, sem ok entre elas | Pedido do dono |
 | 2026-12-22 | Teste de tela próprio (`scripts/lib/browser.mjs`), no Chrome ou Edge já instalado, fora do `npm test` | O critério das entregas é o que o dono vê e clica. Evita dependência nova |
 | 2026-12-22 | Agentes em paralelo, liberado pelo dono, só em arquivos que não se cruzam. O `dev-qa` confere uma cópia congelada do índice do git | Pedido do dono, para acelerar. Consome a cota mais rápido |
+| 2026-12-22 | O CEO revisa cada tarefa do plano, usando a etapa `review` que o quadro já tem | Pedido do dono: o CEO ordena tudo e garante que foi feito direito. Custa um turno do CEO por revisão |
+| 2026-12-22 | A revisão do CEO não substitui a prova da Entrega 3 | O CEO também é um modelo e pode errar; commit, arquivo e teste são verificados pelo servidor |
