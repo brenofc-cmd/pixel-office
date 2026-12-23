@@ -45,3 +45,5 @@ Uma linha por decisão, com data e motivo.
 | 2026-12-22 | Prova por teste só roda o comando que o dono puser em `config.json` | O servidor executa sem perguntar: não pode vir de um agente. Sem comando, sai "não verificado" |
 | 2026-12-22 | Não havia rota de pausar: `pausado` só nascia no reinício | Achado do `dev-arquiteto`; a 014 cria |
 | 2026-12-22 | Visitante mostra só pasta do projeto, tipo e estado, sem título da sessão nem descrição do subagente | A 010 mostrou que o Claude Code gera o título a partir da conversa, e o plano proíbe conteúdo de conversa na tela |
+| 2026-12-23 | Pedido de permissão mostra o comando inteiro, com caracteres invisíveis escritos por extenso | A 021 mostrou que o dono aprovava sem ver o que ia rodar |
+| 2026-12-23 | Comando de teste do dono, ao abrir com `--dir`, só pela variável `PIXEL_OFFICE_TEST_COMMAND` | Nesse modo o `config.json` fica na pasta em que os agentes escrevem |

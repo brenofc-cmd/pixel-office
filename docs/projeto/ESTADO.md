@@ -2,23 +2,23 @@
 
 Primeiro arquivo lido e último escrito em toda sessão. Até 40 linhas.
 
-Atualizado em: 2026-12-23, 7:15
+Atualizado em: 2026-12-23
 
 ## Feito
 
 - Preparação: `CLAUDE.md`, `docs/projeto/`, equipe `dev-*` e `.claude/settings.json`. Fork: `origin` é público, `upstream` é o original.
 - Entrega 1, `entrega-1-abrir-o-dia`: 001 a 006 e 011. Provada com o Claude de verdade.
 - Entrega 1B, `entrega-1b-agentes-claude-code`: 007 a 010, 022 e 023. Provada com sessões reais.
-- Entrega 2, `entrega-2-sala-de-controle`: 012 a 015 aprovadas pelo `dev-qa` com o Claude simulado.
-- Entrega 3, `entrega-3-fechar-o-dia` (contém todas as outras): 017 a 020 aprovadas pelo `dev-qa`.
+- Entrega 2, `entrega-2-sala-de-controle`: 012 a 016. Provada com o Claude de verdade (US$ 0,52).
+- Entrega 3, `entrega-3-fechar-o-dia` (contém todas as outras): 017 a 021 e 024. Provada com o Claude de verdade (US$ 0,41).
 
 ## Em andamento
 
-- 016 e 021: provas das entregas 2 e 3 com o Claude de verdade, na cópia `scratchpad/e3`. Teto de US$ 2 em cada uma.
+Nada. As quatro entregas cumprem o "Pronto quando" do `PLANO.md`.
 
 ## Próximo passo
 
-1. Registrar as provas. 2. Atualizar `C:\Users\brend\pixel-office-usar`. 3. Atalho para o dono. 4. Orientação final.
+- Decisões do dono, abaixo. Cópia que o dono usa: `C:\Users\brend\pixel-office-usar`, com atalho na Área de Trabalho.
 
 ## Como testar
 
@@ -30,6 +30,7 @@ Atualizado em: 2026-12-23, 7:15
 - Turno cortado por reinício não entra em `costs.jsonl`: o gasto real fica um pouco acima do registrado.
 - Modo manual: tarefa retida pelo teto perde a aprovação se o escritório reiniciar; precisa de Iniciar.
 - Passar de um para vários escritórios deixa `events.jsonl` e `costs.jsonl` na pasta antiga. Já era assim no projeto original.
+- Um CEO em modelo barato às vezes recusa entrega certa. Funcionário nem sempre indica prova: sai "não verificado".
 - Ao reabrir a tela, o estado antigo de um visitante aparece por cerca de 1 s.
 
 ## Pendente do dono

@@ -30,10 +30,54 @@ const objectiveUI = (() => {
   // a task of the open objective in review is the project manager's to check, not the boss's
   const managerChecks = (k) => { const x = cur()?.board?.objective; return !!x && k.objectiveId === x.id && ["em_andamento", "pausado"].includes(x.status) && !!manager(); };
 
+  // ---------- stopped without delivering ----------
+  // A task in progress whose owner is free and asks for nothing, seen like that for a while: nobody is on it.
+  const STALLED_MS = 30e3;
+  const stalledSince = new Map(); // office:task → first time seen like this
+  // A new attempt the office itself scheduled after a passing provider error is not "stopped": its activity log says until when.
+  const retryUntil = new Map(); // office:task → when that attempt is due
+  const logRead = new Set(); // offices whose log was read since the connection came up
+  function noteRetry(officeId, ev) {
+    if (ev?.kind !== "emp_retry" || ev.task === undefined) return;
+    const key = `${officeId}:${ev.task}`;
+    retryUntil.set(key, Math.max(retryUntil.get(key) || 0, ev.ts + (ev.data?.sec || 0) * 1000));
+    stalledSince.delete(key);
+  }
+  // the page may have been opened in the middle of the wait; a restart of the server drops what was scheduled before it
+  async function readLog(officeId) {
+    logRead.add(officeId);
+    try {
+      const { events } = await api("GET", `/api/offices/${encodeURIComponent(officeId)}/activity?limit=1000`); // newest first
+      for (const ev of events) { if (ev.kind === "server_start") break; noteRetry(officeId, ev); }
+      renderButton();
+      if (modal.open) render();
+    } catch { logRead.delete(officeId); }
+  }
+  function watch() {
+    if (!state.online) { logRead.clear(); retryUntil.clear(); }
+    const seen = new Set();
+    for (const [officeId, o] of state.offices) {
+      const x = o.board?.objective;
+      if (!state.online) continue;
+      if (!logRead.has(officeId)) readLog(officeId);
+      if (o.board?.halt) continue;
+      for (const k of o.board?.tasks || []) {
+        const e = o.employees.get(k.owner);
+        if (k.status !== "doing" || e?.status !== "idle" || e.pending.length || e.compacting || (x?.status === "pausado" && k.objectiveId === x.id)) continue;
+        const key = `${officeId}:${k.id}`;
+        if (Date.now() < retryUntil.get(key)) continue;
+        seen.add(key);
+        if (!stalledSince.has(key)) stalledSince.set(key, Date.now());
+      }
+    }
+    for (const key of stalledSince.keys()) if (!seen.has(key)) stalledSince.delete(key);
+  }
+  const stalled = () => tasksNow().filter((k) => Date.now() - (stalledSince.get(`${state.office}:${k.id}`) ?? Date.now()) > STALLED_MS);
+
   function renderButton() {
     const x = cur()?.board?.objective, badge = $("objectiveBadge"), btn = $("btnObjective");
     const approve = x?.status === "aguardando_aprovacao";
-    badge.hidden = !(approve || halted() || x?.status === "pausado" || stopped(x));
+    badge.hidden = !(approve || halted() || x?.status === "pausado" || stopped(x) || stalled().length);
     btn.classList.toggle("attention", approve);
     btn.title = x ? `${t("ui.objective.tip")}\n${t(`ui.objective.st.${x.status}`)}` : t("ui.objective.tip");
   }
@@ -53,6 +97,7 @@ const objectiveUI = (() => {
     const chat = t("ui.control.go.chat"), task = t("ui.control.go.task");
     if (x?.status === "aguardando_aprovacao") row("📝", t("ui.control.wait.plan"), x.title, t("ui.control.go.plan"), "plan");
     if (stopped(x) && !halted()) row("⚠", t("ui.control.wait.noPlan", { name: manager().name }), x.title, t("ui.control.go.plan"), "plan");
+    for (const k of stalled()) row("⚠", t("ui.control.wait.stalled", { name: nameOf(k.owner), title: k.title }), "", chat, "chat", k.owner);
     for (const it of inboxUI.items()) {
       const { group, e, a, k } = it;
       if (group === "asks") row("🔐", t("ui.control.wait.ask", { name: e.name }), a.title || a.toolName, chat, "chat", e.id);
@@ -261,12 +306,15 @@ const objectiveUI = (() => {
   });
 
   $("btnObjective").onclick = () => { modal.show(); shown = ""; render(); };
-  panelHooks.push((what, officeId) => {
-    if (!["office", "board", "status", "costs", "quota", "ask", "unread", "result"].includes(what)) return;
+  panelHooks.push((what, officeId, data) => {
+    if (what === "activity") noteRetry(officeId, data);
+    if (!["office", "board", "activity", "status", "costs", "quota", "ask", "unread", "result"].includes(what)) return;
+    watch(); // every office: the time starts counting before the boss looks at it
     if (officeId && officeId !== state.office) return;
     renderButton();
     if (modal.open) render();
   });
-  setInterval(() => { if (modal.open) render(); }, 30e3); // a quota window can reset with nothing else happening
+  // time alone changes things: a task goes unattended for long enough, a quota window resets
+  setInterval(() => { watch(); renderButton(); if (modal.open) render(); }, 5e3);
   return { render };
 })();

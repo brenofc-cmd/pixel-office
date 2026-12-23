@@ -260,7 +260,7 @@ function handle(m) {
       break;
     case "ask":
       e.pending.push(m.request);
-      if (selected) { removeTyping(); chatBody.appendChild(renderAsk(e, m.request)); scrollDown(); }
+      if (selected) { removeTyping(); const atEnd = nearBottom(); chatBody.appendChild(renderAsk(e, m.request)); scrollDown(atEnd); } // a tall card must not leave its buttons below the fold
       else toast(t("ui.toast.waiting", { name: e.name }));
       if (!selected || document.hidden) notify(e, m.office, t("ui.notify.waiting", { name: e.name }), m.request.question || m.request.title || "");
       panelsChanged("ask", m.office);
@@ -631,12 +631,13 @@ function renderAsk(e, ask) {
   } else {
     card.innerHTML = `
       <div class="ask-title">${t("ui.chat.permission")}</div>
-      <div class="ask-desc">${escapeHtml(ask.title)}${ask.description ? "\n" + escapeHtml(ask.description) : ""}</div>
+      <div class="ask-desc">${escapeHtml(ask.title || ask.toolName)}</div>
       <div class="ask-actions">
         <button class="btn ok">${t("ui.chat.allow")}</button>
         ${ask.canAlwaysAllow ? `<button class="btn always" title="${escapeHtml(t("ui.chat.alwaysTitle"))}">${t("ui.chat.always")}</button>` : ""}
         <button class="btn no">${t("ui.chat.deny")}</button>
       </div>`;
+    card.querySelector(".ask-actions").before(askDetail(ask, "chat"));
     card.querySelector(".ok").onclick = () => reply({ allow: true });
     card.querySelector(".always")?.addEventListener("click", () => reply({ allow: true, always: true }));
     card.querySelector(".no").onclick = () => reply({ allow: false });

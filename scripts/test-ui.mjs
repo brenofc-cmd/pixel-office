@@ -26,7 +26,7 @@ write("employees/pm/agent.md", "---\nname: Pm\nrole: Project manager\nmanager: t
 write("employees/ana/agent.md", "---\nname: Ana\nrole: Developer\n---\nTest only.\n");
 write("data/objectives.json", JSON.stringify({ next: 2, list: [objective] }));
 
-const port = await new Promise((res) => { const s = net.createServer(); s.listen(0, "127.0.0.1", () => { const { port } = s.address(); s.close(() => res(port)); }); });
+const port = await new Promise((res) => { const s = net.createServer(); s.listen(Number(process.env.TEST_PORT) || 0, "127.0.0.1", () => { const { port } = s.address(); s.close(() => res(port)); }); });
 const base = `http://127.0.0.1:${port}`;
 const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => !/^(CLAUDE|ANTHROPIC|PIXEL_OFFICE)/.test(k)));
 // (a dead address and a false key, should anything ever try)
@@ -63,6 +63,14 @@ try {
   // ---- a single click on the backdrop still closes a window ----
   await b.clickAt({ x: 8, y: 400 });
   assert.ok(!(await isOpen("objectiveModal")), "a click on the backdrop closes the window");
+  // ---- 024: whatever hides in a command is written out, and said ----
+  const shown = (command) => b.eval(`(() => { const d = askDetail({ requestId: "t", toolName: "Bash", input: { command: ${JSON.stringify(command)} } }, "test"); return { text: d.querySelector(".ask-code").textContent, warned: !!d.querySelector(".ask-warn") }; })()`);
+  const ch = String.fromCodePoint;
+  assert.deepEqual(await shown(["a", ch(0xE0041), "b", ch(0xAD), "c", ch(0x3164), "d", ch(0xFE0F), "e", ch(0xA0), "f"].join("")),
+    { text: "a⟨U+E0041⟩b⟨U+00AD⟩c⟨U+3164⟩d⟨U+FE0F⟩e⟨U+00A0⟩f", warned: true });
+  const ordinary = `echo "ok ${ch(0x1F600)}"\n\tdone`;
+  assert.deepEqual(await shown(ordinary), { text: ordinary, warned: false });
+
   // (the office has no favicon: the browser asks for one by itself)
   assert.deepEqual(b.errors.filter((e) => !e.includes("/favicon.ico")), [], "no errors in the console");
   console.log("test-ui: ok");

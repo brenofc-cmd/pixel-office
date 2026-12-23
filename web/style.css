@@ -349,6 +349,12 @@ body.resizing .chat, body.resizing .stage { transition: none; }
 .ask-title { font-weight: 600; color: var(--waiting); margin-bottom: 6px; display: flex; align-items: center; gap: 8px; }
 .ask-title img { width: 26px; image-rendering: pixelated; }
 .ask-desc { color: var(--muted); font-size: 11px; white-space: pre-wrap; margin-bottom: 8px; word-break: break-all; }
+.ask-detail { margin: 6px 0 2px; min-width: 0; }
+.ask-label { color: var(--muted); font-size: 11px; margin: 6px 0 3px; }
+.ask-code { margin: 0; max-height: 168px; overflow: auto; padding: 8px 10px; background: var(--bg); color: var(--text); border: 1px solid var(--line); border-radius: 8px; font: inherit; font-size: 12px; line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; scrollbar-width: thin; scrollbar-color: var(--muted) transparent; }
+.ask-warn { color: var(--waiting); font-size: 11px; font-weight: 600; margin-top: 6px; }
+.ask-long { color: var(--waiting); font-size: 11px; margin-top: 3px; }
+.ask-said { color: var(--muted); font-size: 11px; font-style: italic; white-space: pre-wrap; overflow-wrap: anywhere; max-height: 66px; overflow: auto; }
 .ask-q { margin: 8px 0 6px; font-weight: 600; }
 .ask-opts { display: flex; flex-direction: column; gap: 6px; }
 .ask-opt { border: 1px solid var(--line); background: var(--bg); color: var(--text); padding: 7px 10px; border-radius: 8px; cursor: pointer; font: inherit; font-size: 12px; text-align: left; }

@@ -56,7 +56,8 @@ const inboxUI = (() => {
   function build(it) {
     if (it.group === "asks") {
       const { e, a } = it;
-      const el = row(portrait(e.id), `<b>${escapeHtml(e.name)}</b> · ${escapeHtml(a.title || a.toolName)}`, escapeHtml(a.description || a.toolName || ""), "waiting");
+      const el = row(portrait(e.id), `<b>${escapeHtml(e.name)}</b> · ${escapeHtml(a.title || a.toolName)}`, escapeHtml(a.toolName || ""), "waiting");
+      el.querySelector(".prow-actions").before(askDetail(a, "inbox"));
       button(el, t("ui.chat.allow"), "ok", () => reply(e, a, { allow: true }));
       button(el, t("ui.chat.deny"), "no", () => reply(e, a, { allow: false }));
       button(el, t("ui.inbox.openChat"), "ghost", () => chat(e.id));

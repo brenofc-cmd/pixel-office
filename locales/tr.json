@@ -4344,6 +4344,16 @@
       "always": "Hep izin ver",
       "alwaysTitle": "Bu oturumda aynı işlem için bir daha sorma",
       "deny": "Reddet",
+      "ask": {
+        "command": "Çalıştırılacak komut",
+        "file": "Değiştirilecek dosya",
+        "data": "{tool} için veriler",
+        "other": "İstekteki diğer veriler",
+        "agentSays": "Ajanın açıklaması (kendi sözleri)",
+        "noData": "İstek veri içermiyor",
+        "invisible": "Görünmez karakterler içeriyor",
+        "long": "Uzun metin (satır: {lines}, karakter: {chars}): tamamını okumak için kaydırın"
+      },
       "fromColleague": "{name} gönderdi",
       "newMessages": "Yeni mesaj ↓",
       "attachRemove": "Görseli kaldır",
@@ -5807,6 +5817,7 @@
       "nothing": "Sizi bekleyen bir şey yok",
       "wait": {
         "plan": "Plan onayınızı bekliyor",
+        "stalled": "{name} teslim etmeden durdu: {title}",
         "noPlan": "{name} plan vermeden durdu",
         "ask": "{name} izin istiyor",
         "question": "{name} bir soru soruyor",

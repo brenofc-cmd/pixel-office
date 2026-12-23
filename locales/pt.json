@@ -292,6 +292,16 @@
       "always": "Sempre permitir",
       "alwaysTitle": "Não perguntar de novo sobre esta ação nesta sessão",
       "deny": "Negar",
+      "ask": {
+        "command": "Comando que vai rodar",
+        "file": "Arquivo que vai ser alterado",
+        "data": "Dados para {tool}",
+        "other": "Outros dados do pedido",
+        "agentSays": "Descrição do agente (palavras dele)",
+        "noData": "O pedido não trouxe dados",
+        "invisible": "Contém caracteres invisíveis",
+        "long": "Texto longo (linhas: {lines}, caracteres: {chars}): role para ler tudo"
+      },
       "fromColleague": "De {name}",
       "newMessages": "Mensagens novas ↓",
       "attachRemove": "Remover imagem",
@@ -1431,6 +1441,7 @@
       "nothing": "Nada esperando você",
       "wait": {
         "plan": "Plano esperando sua aprovação",
+        "stalled": "{name} parou sem entregar: {title}",
         "noPlan": "{name} parou sem um plano",
         "ask": "{name} pede permissão",
         "question": "{name} tem uma pergunta",
