@@ -36,5 +36,5 @@ Nada. As quatro entregas cumprem o "Pronto quando" do `PLANO.md`.
 ## Pendente do dono
 
 - `npm audit`: 10 vulnerabilidades (1 crítica, 4 altas, 5 moderadas) em dependências do projeto original. Corrigir pede ok.
-- Nada foi enviado ao GitHub: as branches só existem nesta máquina. Push pede ok.
+- GitHub: `entrega-3-fechar-o-dia` enviada ao `origin` em 2026-12-23, com ok do dono. `main` do fork segue igual ao original.
 - Prova por teste no relatório: opcional, o dono informa o comando.
