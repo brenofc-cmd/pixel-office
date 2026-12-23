@@ -559,6 +559,10 @@
     "visitors": {
       "session": "Claude Code session",
       "sub": "sub-agent",
+      "task": "Task: {task}",
+      "tab": "{n} agents waiting",
+      "tab_one": "{n} agent waiting",
+      "notifyTitle": "A Claude Code agent needs you",
       "subOf": "Sub-agent of {name}",
       "project": "Project: {name}",
       "stateSince": "{state} since {time}",

@@ -559,6 +559,10 @@
     "visitors": {
       "session": "Claude Code oturumu",
       "sub": "alt ajan",
+      "task": "Görev: {task}",
+      "tab": "{n} ajan bekliyor",
+      "tab_one": "{n} ajan bekliyor",
+      "notifyTitle": "Bir Claude Code ajanı seni bekliyor",
       "subOf": "{name} oturumunun alt ajanı",
       "project": "Proje: {name}",
       "stateSince": "{time} itibarıyla {state}",

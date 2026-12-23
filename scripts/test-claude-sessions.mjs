@@ -21,6 +21,8 @@ const real = { log: console.log, warn: console.warn, error: console.error };
 for (const k of Object.keys(real)) console[k] = (...a) => logged.push(util.format(...a));
 
 const base = fs.mkdtempSync(path.join(os.tmpdir(), "po-visitors-"));
+process.env.PIXEL_OFFICE_HOME = path.join(base, "home"); // never the real office
+const TASK = "TAREFA-MARCADA";
 const claudeDir = path.join(base, "claude");
 const outFile = path.join(base, "out.txt"), calls = path.join(base, "calls.txt");
 const bin = path.join(base, "claude.mjs");
@@ -38,7 +40,7 @@ const callCount = () => (fs.existsSync(calls) ? fs.readFileSync(calls, "utf8").s
 const noSecret = (v) => assert.ok(!JSON.stringify(v).includes(SECRET), "conversation text leaked");
 
 const started = Date.now() - 60 * 60_000;
-const session = (sessionId, status, extra = {}) => ({ sessionId, status, pid: 1, kind: "interactive", cwd: `C:\\Users\\x\\${sessionId}-dir`, name: SECRET, description: SECRET, startedAt: started, waitingFor: SECRET, ...extra });
+const session = (sessionId, status, extra = {}) => ({ sessionId, status, pid: 1, kind: "interactive", cwd: `C:\\Users\\x\\${sessionId}-dir`, name: `${sessionId}-dir-0a`, description: SECRET, startedAt: started, waitingFor: SECRET, ...extra });
 const agent = (sessionId, id, meta, { age = 0, log = true, logAge = age } = {}) => {
   const dir = path.join(claudeDir, "projects", "C--x", sessionId, "subagents");
   fs.mkdirSync(dir, { recursive: true });
@@ -47,7 +49,7 @@ const agent = (sessionId, id, meta, { age = 0, log = true, logAge = age } = {}) 
     fs.writeFileSync(file, body);
     fs.utimesSync(file, at, at);
   };
-  write(`${id}.meta.json`, typeof meta === "string" ? meta : JSON.stringify({ agentType: "dev-x", description: SECRET, prompt: SECRET, ...meta }), age);
+  write(`${id}.meta.json`, typeof meta === "string" ? meta : JSON.stringify({ agentType: "dev-x", prompt: SECRET, ...meta }), age);
   if (log) write(`${id}.jsonl`, SECRET, logAge);
 };
 const tree = () => fs.readdirSync(claudeDir, { recursive: true }).sort().map((f) => {
@@ -70,10 +72,11 @@ assert.equal(nodir.since, started); // appeared after the first read
 // ---- states, active and finished subagents ----
 agent("busy1", "agent-live", {});
 agent("busy1", "agent-done", { finished: true });
-agent("busy1", "agent-stale", {}, { age: 11 * 60_000 });
-agent("busy1", "agent-before", {}, { age: 2 * 60 * 60_000 });
+agent("busy1", "agent-stale", {}, { age: 61 * 60_000 });
+agent("busy1", "agent-quiet", {}, { age: 50 * 60_000 }); // silent for long, but not finished
+agent("busy1", "agent-before", {}, { age: 61 * 60_000, logAge: 2 * 60 * 60_000 });
 agent("busy1", "agent-nolog", { agentType: "t".repeat(90), finished: false }, { log: false });
-agent("busy1", "agent-oldmeta", {}, { age: 30 * 60_000, logAge: 0 });
+agent("busy1", "agent-oldmeta", {}, { age: 90 * 60_000, logAge: 0 });
 agent("busy1", "agent-broken", `{"prompt": "${SECRET}"`);
 agent("dead", "agent-orphan", {});
 const before = tree();
@@ -81,7 +84,7 @@ answers([session("busy1", "busy"), session("wait1", "waiting"), session("idle1",
 let snap = await read();
 const by = (id) => snap.list.find((v) => v.id === id);
 assert.deepEqual(snap.list.map((v) => [v.id, v.state]), [
-  ["busy1", "working"], ["busy1/agent-live", "working"], ["busy1/agent-nolog", "working"], ["busy1/agent-oldmeta", "working"],
+  ["busy1", "working"], ["busy1/agent-live", "working"], ["busy1/agent-nolog", "working"], ["busy1/agent-oldmeta", "working"], ["busy1/agent-quiet", "working"],
   ["idle1", "idle"], ["odd1", "idle"], ["wait1", "waiting"],
 ]);
 const live = by("busy1/agent-live");
@@ -99,7 +102,43 @@ snap = await read();
 assert.ok(by("busy1").since >= changedAt);
 assert.equal(by("wait1").since, started);
 
+// ---- task: the name of a session and the description of a subagent, one short clean line ----
+const tasks = createVisitorReader();
+const long = `  ${TASK}\n\tsegunda\u0007linha\u2028\u202e ${"é".repeat(60)}${"\u{1F600}".repeat(40)}  `;
+agent("busy1", "agent-task", { description: long });
+agent("busy1", "agent-blank", { description: " \n " });
+agent("busy1", "agent-number", { description: 7 });
+answers([
+  session("busy1", "busy", { name: "Revisar o relatório" }),
+  session("auto1", "idle", { name: "Meu Projeto-F3", cwd: "C:\\x\\meu projeto" }),
+  session("other1", "idle", { name: "outra-pasta-00" }),
+  session("none1", "idle", { name: undefined }),
+]);
+const filesBefore = tree();
+snap = await tasks();
+assert.equal(by("busy1").task, "Revisar o relatório");
+assert.equal(by("other1").task, "outra-pasta-00"); // only the folder's own name is the automatic one
+for (const id of ["auto1", "none1", "busy1/agent-blank", "busy1/agent-number", "busy1/agent-live"]) assert.ok(!("task" in by(id)), id);
+const { task } = by("busy1/agent-task");
+assert.ok(task.startsWith(`${TASK} segunda linha é`), task);
+assert.equal(Array.from(task).length, 80);
+assert.ok(!/[\p{Cc}\p{Bidi_Control}\u2028\u2029]/u.test(task) && task.isWellFormed?.() !== false);
+noSecret(snap); // waitingFor, description of a session and prompt stay out
+assert.deepEqual(tree(), filesBefore, "something was written in the Claude folder");
+const home = process.env.PIXEL_OFFICE_HOME;
+for (const f of fs.existsSync(home) ? fs.readdirSync(home, { recursive: true }) : []) {
+  const file = path.join(home, f);
+  if (fs.statSync(file).isFile()) assert.ok(!fs.readFileSync(file, "utf8").includes(TASK), "task written to disk");
+}
+// only the task changed: it is a new list, with the same `since`
+const taskSince = by("busy1").since;
+answers([session("busy1", "busy", { name: "Outra tarefa" })]);
+snap = await tasks();
+assert.equal(by("busy1").task, "Outra tarefa");
+assert.equal(by("busy1").since, taskSince);
+
 // ---- the office's own employees are not visitors, nor their subagents ----
+answers([session("busy1", "waiting"), session("wait1", "waiting")]);
 Employee.prototype.handle.call({ cfg: { name: "Ana" } }, { type: "system", subtype: "init", session_id: "busy1", model: "m" }, "side");
 assert.ok(officeSessions.has("busy1"));
 assert.deepEqual((await read()).list.map((v) => v.id), ["wait1"]);
@@ -111,29 +150,36 @@ const [a, b] = await Promise.all([read(), read()]);
 assert.equal(a, b);
 assert.equal(callCount(), n + 1);
 
-// ---- failures: empty list and a reason, nothing thrown ----
-for (const [out, reason] of [[`{"x": "${SECRET}"`, "format"], [{ sessions: [] }, "format"], [[{ id: SECRET }], "format"], ["crash", "failed"], ["x".repeat(1024 * 1024 + 1), "failed"]]) {
+// ---- failures: the last list is kept; the third in a row empties it with the reason, nothing thrown ----
+const nothingBefore = async (reason) => assert.deepEqual(await createVisitorReader({ timeoutMs: 500 })(), { list: [], reason });
+for (const [out, reason] of [[`{"x": "${SECRET}"`, "format"], [{ sessions: [] }, "format"], [[{ id: SECRET }], "format"], ["crash", "failed"], ["x".repeat(1024 * 1024 + 1), "failed"], ["hang", "failed"]]) {
   answers(out);
-  const s = await read();
-  assert.deepEqual(s, { list: [], reason });
+  await nothingBefore(reason); // no list to keep: the reason shows at once
 }
-answers("hang");
-assert.deepEqual(await createVisitorReader({ timeoutMs: 500 })(), { list: [], reason: "failed" });
 process.env.PIXEL_OFFICE_CLAUDE_BIN = path.join(base, "no-such-claude");
-assert.deepEqual(await read(), { list: [], reason: "missing" });
+await nothingBefore("missing");
 process.env.PIXEL_OFFICE_CLAUDE_BIN = bin;
 
-// ---- after a failure what was seen before is lost ----
 agent("wait1", "agent-kept", {}, { age: 2 * 60_000 });
+const flaky = createVisitorReader({ timeoutMs: 2000 });
 answers([session("wait1", "waiting")]);
-snap = await read();
-assert.equal(by("wait1").since, 0);
-assert.ok(by("wait1/agent-kept").since > 0, "a subagent keeps the date of its meta file");
-assert.equal((await read()).list[0].since, 0); // same state: still unknown
+const good = await flaky();
+assert.equal(good.list[0].since, 0);
+assert.ok(good.list[1].since > 0, "a subagent keeps the date of its meta file");
+for (const out of ["crash", "hang"]) {
+  answers(out);
+  assert.deepEqual(await flaky(), good);
+}
+answers([session("wait1", "busy")]); // a good read starts the count again, and what was seen is still known
+snap = await flaky();
+assert.ok(by("wait1").since > 0);
 answers("crash");
-await read();
+assert.deepEqual(await flaky(), snap);
+assert.deepEqual(await flaky(), snap);
+assert.deepEqual(await flaky(), { list: [], reason: "failed" });
+assert.deepEqual(await flaky(), { list: [], reason: "failed" });
 answers([session("wait1", "busy")]);
-assert.equal((await read()).list[0].since, 0);
+assert.equal((await flaky()).list[0].since, 0, "what was seen before the list was emptied is lost");
 
 // ---- the watcher: only with a screen open, only when changed, off reads nothing ----
 const until = async (ok) => { for (let i = 0; i < 200 && !ok(); i++) await new Promise((r) => setTimeout(r, 25)); assert.ok(ok(), "timed out"); };
@@ -167,6 +213,7 @@ await until(() => sent.length === 4);
 assert.equal(sent[3].list[1].since, started);
 clients = false;
 await new Promise((r) => setTimeout(r, 500));
+assert.deepEqual(w.current(), { list: [], reason: null }, "the list is dropped with no screen open");
 n = callCount();
 await new Promise((r) => setTimeout(r, 300));
 assert.equal(callCount(), n, "kept reading after the screens closed");
@@ -178,6 +225,7 @@ w.stop();
 
 noSecret(sent);
 noSecret(logged);
+assert.ok(!JSON.stringify(logged).includes(TASK), "task logged");
 Object.assign(console, real);
 fs.rmSync(base, { recursive: true, force: true });
 console.log("claude sessions: ok");

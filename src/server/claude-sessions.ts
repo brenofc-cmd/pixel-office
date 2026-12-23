@@ -1,7 +1,7 @@
 // Who is working in Claude Code outside the office: sessions come from `claude agents --json`, subagents from the
 // *.meta.json files of the live sessions. Read only: nothing is written to disk, no conversation file is ever opened,
 // and nothing the command or the files say is logged (only the reason of an empty list). A session's `name` and a
-// subagent's `description` are written by the model from the conversation: neither is read.
+// subagent's `description` are the only free text that goes to the screen, as `task`: one short clean line.
 import { execFile } from "node:child_process";
 import fsp from "node:fs/promises";
 import os from "node:os";
@@ -13,6 +13,7 @@ export interface Visitor {
   kind: "session" | "subagent";
   parentId?: string;
   name: string;
+  task?: string;
   project: string;
   state: "working" | "waiting" | "idle";
   since: number;
@@ -22,11 +23,25 @@ export interface Snapshot { list: Visitor[]; reason: null | "off" | "missing" | 
 const EVERY_MS = 3000;
 const TIMEOUT_MS = 10_000;
 const MAX_OUTPUT = 1024 * 1024;
-const SUBAGENT_FRESH_MS = 10 * 60_000;
+const SUBAGENT_FRESH_MS = 60 * 60_000; // `finished` is what ends a subagent: this only covers orphans
+const FAILURES_TO_EMPTY = 3;
+const TASK_MAX = 80;
 const STATES: Record<string, Visitor["state"]> = { busy: "working", waiting: "waiting", idle: "idle" };
 
 const empty = (reason: Snapshot["reason"]): Snapshot => ({ list: [], reason });
 const text = (v: unknown, max: number) => (typeof v === "string" ? v.trim().slice(0, max) : "");
+// one line without control or text-direction characters, cut without splitting a character in two
+const taskOf = (v: unknown) => {
+  if (typeof v !== "string") return undefined;
+  const line = v.replace(/[\s\p{Cc}\p{Bidi_Control}]+/gu, " ").trim();
+  return Array.from(line).slice(0, TASK_MAX).join("").trim() || undefined;
+};
+// the name Claude Code gives a session nobody named: the folder plus a suffix, as in "pixel-office-00"
+const slug = (s: string) => s.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, "-");
+const automaticName = (name: string, folder: string) => {
+  const found = /^(.*)-[0-9a-f]{2}$/.exec(slug(name));
+  return !!found && found[1] === slug(folder);
+};
 const mtime = async (file: string) => { try { return (await fsp.stat(file)).mtimeMs; } catch { return undefined; } };
 const names = async (dir: string) => { try { return await fsp.readdir(dir); } catch { return []; } };
 
@@ -43,7 +58,7 @@ function runCommand(timeout: number): Promise<Run> {
   });
 }
 
-interface Session { id: string; name: string; project: string; state: Visitor["state"]; startedAt?: number }
+interface Session { id: string; name: string; task?: string; project: string; state: Visitor["state"]; startedAt?: number }
 
 function parseSessions(out: string): Session[] | null {
   let raw: unknown;
@@ -57,6 +72,7 @@ function parseSessions(out: string): Session[] | null {
     found.push({
       id: x.sessionId,
       name: project.slice(0, 40) || "Claude Code",
+      task: typeof x.name === "string" && !automaticName(x.name, project) ? taskOf(x.name) : undefined,
       project,
       state: (typeof x.status === "string" && Object.hasOwn(STATES, x.status) && STATES[x.status]) || "idle",
       startedAt: typeof x.startedAt === "number" ? x.startedAt : undefined,
@@ -83,6 +99,7 @@ async function subagentsOf(sessions: Session[], now: number): Promise<Array<Omit
         found.push({
           id: `${s.id}/${agent}`, kind: "subagent", parentId: s.id,
           name: text(meta.agentType, 40) || "subagent",
+          task: taskOf(meta.description),
           project: s.project, state: "working", seen: written,
         });
       }
@@ -92,11 +109,18 @@ async function subagentsOf(sessions: Session[], now: number): Promise<Array<Omit
 }
 
 // Keeps what was last seen of each visitor, so `since` is the last change of state. Two reads never run at once.
-// With nothing seen before (first read, after a failure or forget()), a session's `since` is 0: unknown.
+// A failed read answers with the last list; only the third in a row empties it and gives the reason.
+// With nothing seen before (first read, after the list was emptied or forget()), a session's `since` is 0: unknown.
 export function createVisitorReader({ timeoutMs = TIMEOUT_MS } = {}) {
   let known: Map<string, { state: Visitor["state"]; since: number }> | undefined;
-  const forget = () => { known = undefined; };
-  const failed = (reason: Snapshot["reason"]) => { forget(); return empty(reason); };
+  let last: Snapshot | undefined;
+  let failures = 0;
+  const forget = () => { known = undefined; last = undefined; failures = 0; };
+  const failed = (reason: Snapshot["reason"]) => {
+    if (last && ++failures < FAILURES_TO_EMPTY) return last;
+    forget();
+    return empty(reason);
+  };
   let running: Promise<Snapshot> | undefined;
 
   async function read(): Promise<Snapshot> {
@@ -115,11 +139,12 @@ export function createVisitorReader({ timeoutMs = TIMEOUT_MS } = {}) {
       return at;
     };
     const list: Visitor[] = [
-      ...sessions.map((s): Visitor => ({ id: s.id, kind: "session", name: s.name, project: s.project, state: s.state, since: since(s.id, s.state, known ? s.startedAt ?? now : 0) })),
-      ...subagents.map(({ seen, ...a }): Visitor => ({ ...a, since: since(a.id, a.state, seen) })),
+      ...sessions.map((s): Visitor => ({ id: s.id, kind: "session", name: s.name, ...(s.task && { task: s.task }), project: s.project, state: s.state, since: since(s.id, s.state, known ? s.startedAt ?? now : 0) })),
+      ...subagents.map(({ seen, task, ...a }): Visitor => ({ ...a, ...(task && { task }), since: since(a.id, a.state, seen) })),
     ];
     known = next;
-    return { list: list.sort((a, b) => (a.id < b.id ? -1 : 1)), reason: null }; // stable order: "changed" means changed
+    failures = 0;
+    return (last = { list: list.sort((a, b) => (a.id < b.id ? -1 : 1)), reason: null }); // stable order: "changed" means changed
   }
 
   return Object.assign(() => (running ??= read().catch(() => failed("failed")).finally(() => { running = undefined; })), { forget });
@@ -144,10 +169,12 @@ export function watchVisitors({ hasClients, enabled, send, everyMs = EVERY_MS }:
     last = next;
     send(next);
   };
+  // nobody is watching: what was seen is dropped, so a screen that opens later is not shown who already left
+  const drop = () => { read.forget(); last = empty(null); };
   const tick = async () => {
     clearTimeout(timer);
     if (busy || stopped) return;
-    if (!hasClients()) return read.forget(); // nobody is watching: changes from now on are not seen
+    if (!hasClients()) return drop();
     busy = true;
     try {
       if (!enabled()) read.forget();
@@ -155,7 +182,7 @@ export function watchVisitors({ hasClients, enabled, send, everyMs = EVERY_MS }:
       if (!stopped) publish(enabled() ? next : empty("off"));
     } catch { /* a screen that failed to receive must not stop the loop */ }
     busy = false;
-    if (!hasClients()) read.forget();
+    if (!hasClients()) drop();
     else if (!stopped) timer = setTimeout(tick, everyMs).unref();
   };
 

@@ -4,7 +4,8 @@
 (() => {
   const L = POLayout;
   const MAX = 12;
-  const APART = 3;      // two visitors are at least this many tiles apart in x or in y, so their names never touch
+  const APART = 4;      // two visitors are at least this many tiles apart in x, so their tags never touch...
+  const APART_Y = 4;    // ...or this many in y, so the three lines of a tag do not cover whoever stands below
   const NEAR = 6;       // a subagent keeps its tile only while it is this close to its session
   const ROOM_ORDER = ["lounge", "archive", "kitchen", "meeting", "office"];
   const INK = "#1d1a1f", AQUA = "#7fe3e0";
@@ -14,6 +15,9 @@
   font-family: "Silkscreen", monospace; font-size: 10px; line-height: 1.25; color: #eafffd; background: rgba(12, 26, 34, .85); border: 1px dashed ${AQUA}; border-radius: 4px; padding: 0 3px; }
 .labels .label { z-index: 1; } /* an employee's name stays above the visitors' tags */
 .visitor-label span { display: block; max-width: var(--w); margin: 0 auto; overflow: hidden; text-overflow: ellipsis; }
+.visitor-label span.task { font: 9px/1.3 "IBM Plex Mono", monospace; color: #fff; }
+.visitor-label span.task:empty { display: none; }
+.visitor-label.waiting span.task { color: #3a2a00; }
 .visitor-label small { display: flex; justify-content: center; font-family: "IBM Plex Mono", monospace; font-size: 9px; color: #bfe6e4; }
 /* the state is never cut: when it does not fit beside the time they stack, and a long state breaks between words */
 .visitor-label em, .visitor-label i { font-style: normal; }
@@ -27,6 +31,7 @@
   background: #111a22; border: 1px solid ${AQUA}; color: #eafffd; font: 11px/1.45 "IBM Plex Mono", monospace; box-shadow: 0 10px 30px rgba(0,0,0,.6); overflow-wrap: anywhere; }
 .visitor-card b { display: block; font-family: "Silkscreen", monospace; font-size: 11px; margin-right: 18px; }
 .visitor-card p { margin: 4px 0 0; }
+.visitor-card p.task { color: #fff; font-weight: 600; }
 .visitor-card button { position: absolute; top: 4px; right: 6px; background: none; border: 0; color: inherit; font-size: 15px; cursor: pointer; }
 `;
 
@@ -64,12 +69,12 @@
     const spots = [...office.spots, ...office.meetingSpots].flatMap((s) => (s.via ? [[s.tx, s.ty], s.via] : [[s.tx, s.ty]]));
     for (const name of ROOM_ORDER) {
       const r = L.ROOMS.find((q) => q.key === name), mid = Math.floor((r.x0 + r.x1) / 2);
-      for (let y = r.y0 + 1; y <= Math.min(r.y1, L.ROWS - 2); y++) for (let x = Math.max(r.x0, 1); x <= Math.min(r.x1, L.COLS - 2); x++) {
+      for (let y = r.y0 + 1; y <= Math.min(r.y1, L.ROWS - 3); y++) for (let x = Math.max(r.x0, 2); x <= Math.min(r.x1, L.COLS - 3); x++) {
         const k = L.key(x, y);
         if (b.blocked.has(k) || b.soft.has(k) || (b.reach.size > 40 && !b.reach.has(k))) continue;
         if (near(doors, x, y, 0) || near(spots, x, y, strict ? 1 : 0)) continue;
         if (Math.abs(x - L.ENTRANCE.tx) <= 1 && y >= L.ENTRANCE.ty - 2) continue;
-        if (y >= r.y1 - 2 && Math.abs(x - mid) <= 2) continue; // the room's name (and "+N" in the lounge)
+        if (y >= r.y1 - 2 && Math.abs(x - mid) <= 3) continue; // the room's name (and "+N" in the lounge)
         if (b.desks.some((d) => Math.abs(x - d.tx) <= 2 && y - d.ty >= -2 && y - d.ty <= 3)) continue;
         out.push({ tx: x, ty: y });
       }
@@ -82,7 +87,7 @@
     const passes = [freeTiles(office, true), freeTiles(office, false)];
     const shown = list.slice().sort(byRank).slice(0, MAX);
     const at = new Map();
-    const fits = (p) => ![...at.values()].some((q) => Math.abs(p.tx - q.tx) < APART && Math.abs(p.ty - q.ty) < APART);
+    const fits = (p) => ![...at.values()].some((q) => Math.abs(p.tx - q.tx) < APART && Math.abs(p.ty - q.ty) < APART_Y);
     const same = (p) => (q) => q.tx === p.tx && q.ty === p.ty;
     const order = shown.slice().sort((a, b) => (a.kind === "subagent") - (b.kind === "subagent") || byRank(a, b));
     for (const v of order) {
@@ -217,7 +222,9 @@
           el = document.createElement("div");
           const line = document.createElement("small");
           line.append(document.createElement("em"), document.createElement("i"));
-          el.append(document.createElement("span"), line);
+          const task = document.createElement("span"); // what it is doing, when the server knows
+          task.className = "task";
+          el.append(document.createElement("span"), task, line);
           this.els.set(v.id, el);
         }
         if (!el.isConnected) host.appendChild(el);
@@ -227,6 +234,7 @@
         const w = APART * TILE * s - 12, words = stateText(v), since = timeText(v, Date.now()); // 12: the gap to the next tag, padding and border
         el.style.setProperty("--w", w + "px");
         this.text(el.firstChild, (v.kind === "subagent" ? "↳ " : "") + v.name);
+        this.text(el.children[1], v.task || "");
         this.text(state, words);
         this.text(time, since);
         small.classList.toggle("stack", !!since && (words.length + since.length) * CH + 10 > w); // 10: the dot between them
@@ -276,7 +284,8 @@
 
     fillCard() {
       const { id, el } = this.card;
-      const line = (tag, text) => { const x = document.createElement(tag); x.textContent = text; el.appendChild(x); };
+      const line = (tag, text, cls) => { const x = document.createElement(tag); x.textContent = text; if (cls) x.className = cls; el.appendChild(x); };
+      const task = (v) => { if (v.task) line("p", tr("task", { task: v.task }), "task"); };
       el.textContent = "";
       const x = document.createElement("button");
       x.type = "button"; x.textContent = "×"; x.setAttribute("aria-label", tr("close"));
@@ -286,13 +295,14 @@
         this.scene = null; this.sync();
         if (!this.hidden.length) return this.close(); // everybody fits now
         line("b", tr("hiddenTitle", { n: this.hidden.length }));
-        for (const v of this.hidden) line("p", `${v.name} · ${subText(v)}`);
+        for (const v of this.hidden) { line("p", `${v.name} · ${subText(v)}`); task(v); }
         return;
       }
       const v = this.list.find((q) => q.id === id);
       if (!v) return this.close(); // it is gone
       const mother = v.parentId && this.list.find((q) => q.id === v.parentId);
       line("b", v.name);
+      task(v);
       line("p", v.kind === "subagent" ? tr("subOf", { name: mother?.name || "?" }) : tr("session"));
       if (!repeated(v)) line("p", tr("project", { name: v.project || "?" }));
       line("p", v.since ? tr("stateSince", { state: stateText(v), time: new Date(v.since).toLocaleTimeString(PO.locale, { hour: "2-digit", minute: "2-digit" }) }) : stateText(v));

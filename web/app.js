@@ -49,6 +49,7 @@ function connect() {
     if (state.online && !state.closed) toast(t("ui.toast.disconnected"));
     state.online = false;
     office.setOffline(true);
+    setTabTitle({ prefix: "" }); // without the server nobody is known to be waiting
     document.body.classList.add("offline");
     if (!state.closed) setTimeout(connect, 1500); // after a deliberate shutdown, stay closed
   };
@@ -131,11 +132,12 @@ function handle(m) {
     state.inited = true;
     showOffice(state.office, true);
     office.visitors?.set(m.visitors?.list);
+    visitorsWaiting(m.visitors?.list, false); // the list may still be empty after a server restart: forget nobody
     const open = params.get("open");
     if (open && cur().employees.has(open) && !state.selected) { openChat(open); history.replaceState(null, "", `/?office=${encodeURIComponent(state.office)}`); }
     return;
   }
-  if (m.type === "visitors") { office.visitors?.set(m.list); return; }
+  if (m.type === "visitors") { office.visitors?.set(m.list); visitorsWaiting(m.list, true); return; }
   if (m.type === "offices") {
     PO.multiOffice = m.multiOffice;
     const seen = new Set();
@@ -707,6 +709,24 @@ function notify(e, officeId, title, body) {
     const n = new Notification(title, { body: String(body || "").replace(/[*_`#>]/g, "").slice(0, 140), icon: office.portrait(e.id), tag: `${officeId}:${e.id}` });
     n.onclick = () => { window.focus(); if (officeId !== state.office) showOffice(officeId); openChat(e.id); n.close(); };
   } catch {}
+}
+
+// A visitor waiting for the owner counts in the tab title and is announced once per wait, if the page is in the background then.
+// Only the project goes into the notification: the system keeps notifications, so no name or task.
+const visitorWaits = new Set();
+function visitorsWaiting(list, prune) {
+  const waiting = (Array.isArray(list) ? list : []).filter((v) => v.state === "waiting");
+  setTabTitle({ prefix: waiting.length ? t("ui.visitors.tab", { n: waiting.length }) : "" });
+  if (prune) for (const id of [...visitorWaits]) if (!waiting.some((v) => v.id === id)) visitorWaits.delete(id);
+  for (const v of waiting) {
+    if (visitorWaits.has(v.id)) continue;
+    visitorWaits.add(v.id);
+    if (!document.hidden || !notifyOn()) continue;
+    try {
+      const n = new Notification(t("ui.visitors.notifyTitle"), { body: t("ui.visitors.project", { name: v.project || "?" }), tag: `visitor:${v.id}` });
+      n.onclick = () => { window.focus(); n.close(); };
+    } catch {}
+  }
 }
 
 // ---- welcome card (first run only) ----

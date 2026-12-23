@@ -1420,6 +1420,10 @@
     "visitors": {
       "session": "Sessão do Claude Code",
       "sub": "subagente",
+      "task": "Tarefa: {task}",
+      "tab": "{n} agentes esperam você",
+      "tab_one": "{n} agente espera você",
+      "notifyTitle": "Um agente do Claude Code espera você",
       "subOf": "Subagente de {name}",
       "project": "Projeto: {name}",
       "stateSince": "{state} desde {time}",
