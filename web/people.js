@@ -84,10 +84,22 @@
     return cv;
   }
 
+  // a taller or shorter person: everything above the waist moves, the feet stay where they are
+  function stretch(cmds, n) {
+    const WAIST = 26;
+    for (let i = 0; i < cmds.length; i += 6) {
+      const y = cmds[i + 1], end = y + cmds[i + 3];
+      if (y >= WAIST) continue;
+      cmds[i + 1] = y - n;
+      if (end > WAIST) cmds[i + 3] += n; // crosses the waist: the bottom stays
+    }
+  }
+
   const cache = new Map(), CACHE_MAX = 900; // one entry per distinct picture (look + pose + frame), oldest out first
   function draw(b, ox, oy, e, o, shapes) {
     rec.cmds.length = 0; rec.flip = false; rec.part = TORSO;
     shapes(rec, e, o);
+    if (e.arch?.tall) stretch(rec.cmds, e.arch.tall);
     const key = rec.cmds.join();
     let cv = cache.get(key);
     if (!cv) {
@@ -472,6 +484,7 @@
     rec.part = HAT;
     glassesFront(k);
     accessoryFront(k);
+    if (k.e.arch) Archetypes.head(k, "down");
     if (o.deep) { // deep focus: big over-ear headphones
       C("#2a2a30"); spans(R, -2 + H, [[12, 20], [10, 22]]);
       spans(R, 0 + H, [[9, 11, 21, 23], ...many(5, [8, 10, 22, 24])]);
@@ -744,6 +757,7 @@
         C(GOLD); R(sx + sw - 1, 17 + T, 1, 3); R(sx + sw - 5, 20 + T, 2, 2);
       }
     }
+    if (k.e.arch) Archetypes.dress(k, dir);
     if (dir === "down" && !P.belly && !role) { rec.clear(tx, 16 + T, 1, 1); rec.clear(tx + tw - 1, 16 + T, 1, 1); } // round shoulders
   }
 

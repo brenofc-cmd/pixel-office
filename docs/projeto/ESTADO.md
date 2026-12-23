@@ -18,7 +18,7 @@ Atualizado em: 2026-12-23
 
 ## Próximo passo
 
-- 029: personagens menos genéricos, pedido do dono ao aprovar a Entrega 4.
+- 029, `entrega-5-personagens-unicos`: um arquétipo por função, feita e sem commit. Falta o `dev-qa` e a aprovação do dono.
 - Decisões do dono, abaixo. Cópia que o dono usa: `C:\Users\brend\pixel-office-usar`, com atalho na Área de Trabalho.
 
 ## Como testar
@@ -32,7 +32,7 @@ Atualizado em: 2026-12-23
 - Passar de um para vários escritórios deixa `events.jsonl` e `costs.jsonl` na pasta antiga. Já era assim no projeto original.
 - Um CEO em modelo barato às vezes recusa entrega certa. Funcionário nem sempre indica prova: sai "não verificado".
 - `smoke` e `test-claude-sessions` têm limites de tempo curtos: rode sozinhos, não em paralelo.
-- Notificação do Windows só testada com simulação. Sessão com nome automático aparece sem tarefa. Digitar e ficar sentado se parecem em tamanho real.
+- Notificação do Windows só testada com simulação. Sessão com nome automático aparece sem tarefa.
 
 ## Pendente do dono
 

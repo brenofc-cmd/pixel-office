@@ -61,3 +61,10 @@ Uma linha por decisão, com data e motivo.
 | 2026-12-23 | A notificação do Windows traz a pasta, não o nome do projeto | O nome do projeto pode ser o título da conversa, e o Windows guarda notificações |
 | 2026-12-23 | Dar ordens a sessões do Claude Code pelo escritório ficou fora | Só investigado; ver o relatório da entrega |
 | 2026-12-23 | Conversa renomeada fora de git mantém a sala | A sala trocava de lugar e de cor quando o título mudava. Corrigido antes de o líder pedir para deixar como limite; ele decide se fica |
+
+## Entrega 5 (pedido do dono em 2026-12-23; falta a aprovação dele e o commit)
+
+| Data | Decisão | Motivo |
+|---|---|---|
+| 2026-12-23 | Aparência do andar dos projetos sai do nome da função (`web/archetypes.js`), só para quem não tem aparência própria | O sorteio pelo id deixava todos genéricos; o dono pediu |
+| 2026-12-23 | Só o nome do subagente define a função. Responsável é supervisão; sessão extra é generalista | Título de conversa é texto livre e daria função errada |

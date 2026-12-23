@@ -250,8 +250,7 @@
 
   // the owner is a representation: at the desk, never typing nor walking
   function paintBoss(b, seat) {
-    const look = { ...agentLook("owner", "owner"), fem: false, hairStyle: "sidepart", hair: "#3a2418", beard: "none", glasses: "none", accessory: "none" };
-    const { x, f } = seat, e = { look, role: "owner", color: AMBER, seed: 1 };
+    const { x, f } = seat, { look, arch } = Archetypes.owner(), e = { look, arch, role: "owner", color: AMBER, seed: 1 };
     outlineRect(b, x - 17, f - 40, 34, 34, "#5a2b2b");
     fill(b, "#7d3f3f", x - 14, f - 37, 28, 4); fill(b, AMBER, x - 17, f - 40, 34, 2);
     drawPerson(b, x - 16, f - 34, e, { dir: "down", anim: "sit", frame: 0, t: 5000, seed: 1 });
@@ -261,7 +260,11 @@
     fill(b, AMBER, x - 43, f + 15, 4, 2); fill(b, AMBER, x + 39, f + 15, 4, 2); fill(b, AMBER, x - 9, f + 13, 18, 6);
     outlineRect(b, x + 30, f - 12, 24, 16, "#2a2d34"); fill(b, "#3a3e47", x + 40, f + 4, 4, 3);
     outlineRect(b, x - 46, f - 2, 16, 8, "#f5f5f5"); fill(b, "#9aa4b5", x - 43, f + 1, 10, 1);
-    outlineRect(b, x - 24, f - 3, 8, 9, AMBER);
+    // a globe on its stand, a navy and gold pen set, a trophy
+    outlineRect(b, x - 60, f - 16, 12, 12, "#3f7cc9"); fill(b, "#3a9d5d", x - 57, f - 13, 5, 4); fill(b, "#3a9d5d", x - 54, f - 8, 4, 3);
+    fill(b, AMBER, x - 61, f - 11, 14, 1); fill(b, AMBER, x - 55, f - 4, 2, 4); outlineRect(b, x - 59, f, 10, 3, AMBER);
+    outlineRect(b, x + 8, f + 1, 16, 5, "#242a46"); fill(b, AMBER, x + 10, f + 2, 12, 1);
+    outlineRect(b, x + 56, f - 12, 6, 6, AMBER); fill(b, AMBER, x + 58, f - 6, 2, 4); outlineRect(b, x + 55, f - 2, 8, 2, AMBER);
   }
 
   // ---------- painting (people and their desks) ----------
@@ -269,18 +272,23 @@
 
   function paintSeat(b, seat, v, lead, now) {
     const { x, f } = seat, still = REDUCED_MOTION.matches, seed = hash(v.id) % 1000;
-    const role = lead ? "lead" : "agent", look = agentLook(v.id, role);
+    const role = lead ? "lead" : "agent";
+    // a subagent's name is its kind of work; a session's name is free text, so an extra session stays a generalist
+    const key = lead ? "lead" : v.kind === "subagent" ? Archetypes.of(v.name) : "general";
+    const { look, arch } = Archetypes.person(v.id, key, role);
     const e = {
-      look, role, roleColor: lead ? paletteOf(v.projectId).trim : undefined, color: look.top, seed,
+      look, arch, role, roleColor: lead ? paletteOf(v.projectId).trim : undefined, color: look.top, seed,
       seat: { tx: x / TILE - 0.5, ty: f / TILE - 1 }, path: [],
       status: v.state === "idle" ? "idle" : v.state, anim: v.state === "working" ? "type" : "sit",
     };
     e.tx = e.seat.tx; e.ty = e.seat.ty;
     const waiting = v.state === "waiting", moving = v.state !== "idle" && !still;
-    drawChair(b, x - 16, f);
-    drawPerson(b, x - 16, waiting ? f - 44 : f - 34, e, { dir: "down", anim: waiting ? "await" : e.anim, frame: 0, t: moving ? now : 5000, seed });
+    // a little left of the desk's middle, so the screen does not cover the arm
+    drawChair(b, x - 22, f);
+    drawPerson(b, x - 22, waiting ? f - 44 : f - 34, e, { dir: "down", anim: waiting ? "await" : e.anim, frame: 0, t: moving ? now : 5000, seed });
     drawDesk(b, e, still ? 0 : now);
     if (v.state === "idle") { fill(b, "#101218", x + 12, f - 16, 26, 18); fill(b, "rgba(255,255,255,.08)", x + 14, f - 14, 8, 2); } // screen off
+    Archetypes.desk(b, x, f, key, { working: v.state === "working", t: still ? 0 : now, lead });
     if (lead) { outlineRect(b, x - 12, f + 16, 24, 5, "#e0b030"); fill(b, "#fff3b0", x - 10, f + 17, 20, 1); }
     if (waiting) {
       const top = f - 46 - (!still && Math.floor(now / 300) % 2 ? 2 : 0);

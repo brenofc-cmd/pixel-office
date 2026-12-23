@@ -3111,6 +3111,8 @@ function personShapes(b, e, o) {
   const armsFront = () => {
     const swing = walking ? [0, 2, 0, -2][f] : 0;
     b.part = PART.ARM;
+    if (e.arch?.key === "owner") return Archetypes.ownerArms(k);
+    if (e.arch && Archetypes.pose(k)) return; // the trade's own gesture while working, folded arms while idle
     if ((o.tool || o.micro) && workArms()) return;
     if (laughArms()) return;
     switch (o.anim) {
@@ -3215,6 +3217,7 @@ function personShapes(b, e, o) {
   };
 
   if (dir === "down") {
+    if (e.arch) Archetypes.behind(k);
     legsFront(); torsoFront(); PA.torso(k, "down");
     // a hand that goes to the face has to be painted over it
     const toFace = ["think", "drink", "sip", "yawn"].includes(o.anim) || (lauPose && (lk === "tear" || lk === "mouth"));
