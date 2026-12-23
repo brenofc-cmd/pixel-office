@@ -362,6 +362,7 @@ const guideUI = (() => {
   function start(s) {
     if (active) { if (s) go(s, 0); return; }
     active = true; sig = "";
+    if (typeof projects !== "undefined") projects.toOffice(); // the tour points at the office
     $("welcomeModal").hidden = true;
     card.hidden = false;
     try { sessionStorage.setItem(ON, "1"); } catch {}

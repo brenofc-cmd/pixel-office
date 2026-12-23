@@ -1,6 +1,9 @@
 {
   "name": "Português",
   "server": {
+    "settings": {
+      "owner": "O nome precisa ter uma linha só, com até 40 caracteres"
+    },
     "objective": {
       "submitDesc": "Somente o CEO (o gerente do escritório). Responde ao objetivo do dia do chefe com um plano de 2 a 6 tarefas. É uma proposta: as tarefas aparecem no quadro e só começam depois que o chefe aprovar.",
       "doneWhenDesc": "Como qualquer pessoa confere que esta tarefa terminou: um arquivo, um teste que passa, um commit",
@@ -364,6 +367,8 @@
       "sicknessHint": "Um funcionário livre às vezes descansa no sofá por 3 a 5 minutos. É só diversão, não custa nada. Desligado: ninguém adoece.",
       "visitors": "Mostrar meus agentes do Claude Code",
       "visitorsHint": "Agentes que você roda no Claude Code fora do escritório aparecem aqui como visitantes.",
+      "owner": "Seu nome",
+      "ownerHint": "De quem é o escritório. Deixe vazio para não mostrar nome.",
       "envLocked": "Definido pela variável de ambiente {name}; mude por lá.",
       "officesHint": "Cada escritório tem os próprios funcionários, quadro, custos e pasta de trabalho.",
       "officeOf": "Configurações de {name}",
@@ -1417,20 +1422,20 @@
       "busy": "O dia já está sendo fechado. Tente de novo em instantes.",
       "retry": "Tentar de novo"
     },
-    "visitors": {
-      "session": "Sessão do Claude Code",
-      "sub": "subagente",
+    "projects": {
       "task": "Tarefa: {task}",
       "tab": "{n} agentes esperam você",
       "tab_one": "{n} agente espera você",
       "notifyTitle": "Um agente do Claude Code espera você",
+      "folder": "Pasta: {name}",
+      "stopped": "parada, sem processo aberto",
       "subOf": "Subagente de {name}",
       "project": "Projeto: {name}",
       "stateSince": "{state} desde {time}",
-      "more": "+{n} visitantes",
-      "more_one": "+{n} visitante",
-      "hiddenTitle": "Mais {n} visitantes",
-      "hiddenTitle_one": "Mais {n} visitante",
+      "more": "+{n} agentes",
+      "more_one": "+{n} agente",
+      "hiddenTitle": "Mais {n} agentes",
+      "hiddenTitle_one": "Mais {n} agente",
       "close": "Fechar",
       "state": {
         "working": "trabalhando",
@@ -1438,7 +1443,30 @@
         "idle": "livre"
       },
       "minutes": "{n} min",
-      "hours": "{n} h"
+      "hours": "{n} h",
+      "floors": "Andares",
+      "tabProjects": "Projetos",
+      "tabOffice": "Escritório",
+      "waitingCount": "{n} esperam você",
+      "waitingCount_one": "{n} espera você",
+      "lead": "responsável",
+      "session": "sessão",
+      "leadSession": "Responsável pelo projeto (sessão do Claude Code)",
+      "otherSession": "Outra sessão do Claude Code",
+      "ownerNeutral": "Sua sala",
+      "ownerRoom": "sala principal",
+      "parked": "em segundo plano ({n})",
+      "empty": "Ninguém aqui ainda. Abra o Claude Code na pasta de um projeto e ele ganha uma sala neste andar.",
+      "off": "A leitura dos seus agentes do Claude Code está desligada. Ligue em Configurações (⚙) para ver seus projetos aqui.",
+      "unavailable": "Não foi possível ler o Claude Code. Confira se o comando claude funciona no terminal.",
+      "board": {
+        "projects": "projetos",
+        "projects_one": "projeto",
+        "working": "trabalhando",
+        "working_one": "trabalhando",
+        "waiting": "esperam você",
+        "waiting_one": "espera você"
+      }
     },
     "control": {
       "waiting": "Esperando você ({n})",

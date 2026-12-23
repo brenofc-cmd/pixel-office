@@ -1,0 +1,78 @@
+/* The projects floor (web/projects.js): the two tabs over the scene, the rooms and their name tags. */
+.floor-tabs { display: flex; gap: 6px; margin-bottom: 10px; flex: none; }
+.floor-tabs button {
+  display: flex; align-items: center; gap: 8px; height: 28px; padding: 0 14px; border-radius: 8px; cursor: pointer;
+  background: var(--bg-2); border: 1px solid var(--line); color: var(--muted); font: 11px "Silkscreen", monospace;
+}
+.floor-tabs button.on { background: var(--card); border-color: var(--accent); color: var(--text); }
+.floor-tabs button:disabled { opacity: .4; cursor: default; }
+.floor-tabs .ft-count { background: var(--line); color: var(--text); border-radius: 6px; padding: 1px 6px; }
+.floor-tabs .ft-wait { background: var(--waiting); color: #3a2a00; border-radius: 6px; padding: 1px 6px; }
+.floor-tabs [hidden], .projects-floor[hidden] { display: none; }
+/* the "server is gone" notice takes its own line above the tabs instead of covering them */
+.stage .offline-banner { position: static; transform: none; flex: none; margin-bottom: 8px; }
+
+body.floor-projects #officeWrap, body.floor-projects .roster { display: none; }
+.projects-floor { flex: 1; align-self: stretch; min-height: 0; overflow: auto; display: flex; scrollbar-width: thin; }
+.pf-below { position: absolute; bottom: 8px; left: 50%; transform: translateX(-50%); z-index: 5; padding: 6px 14px; border-radius: 8px; cursor: pointer; background: var(--waiting); border: 2px solid #3a2a00; color: #3a2a00; font: 11px "Silkscreen", monospace; box-shadow: 0 6px 20px rgba(0,0,0,.6); }
+.pf-below[hidden] { display: none; }
+.pf-scene { position: relative; margin: auto; flex: none; }
+.pf-scene > canvas { display: block; width: 100%; height: 100%; image-rendering: pixelated; }
+.pf-scene > canvas.hover { cursor: pointer; }
+.pf-layer { position: absolute; inset: 0; pointer-events: none; }
+body.offline .projects-floor, body.closed .projects-floor { opacity: .5; filter: grayscale(.6); }
+
+.pf-owner, .pf-room { position: absolute; }
+.pf-layer button { pointer-events: auto; cursor: pointer; }
+
+/* plaques on the walls */
+.pf-plaque {
+  position: absolute; transform: translate(-50%, -50%); margin: 0; display: flex; align-items: center; gap: 6px; box-sizing: border-box; width: max-content;
+  padding: 2px 8px; border-radius: 3px; background: #f3e7c9; border: 2px solid #1d1a1f; color: #2a1c0c; font: 11px/14px "Silkscreen", monospace; white-space: nowrap; pointer-events: auto;
+}
+.pf-plaque .pf-name { overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.pf-plaque strong { flex: none; font-weight: normal; font-size: 10px; }
+.pf-room.waiting .pf-plaque { background: var(--waiting); color: #3a2a00; }
+.pf-room.waiting .pf-plaque strong { background: #3a2a00; color: var(--waiting); border-radius: 2px; padding: 0 4px; }
+
+.pf-nameplate { position: absolute; display: flex; flex-direction: column; box-sizing: border-box; padding: 3px 9px; background: #e8c566; border: 2px solid #1d1a1f; border-radius: 3px; color: #2a1c0c; white-space: nowrap; pointer-events: auto; }
+.pf-nameplate b { font: 12px/15px "Silkscreen", monospace; overflow: hidden; text-overflow: ellipsis; }
+.pf-nameplate span { font-size: 10px; line-height: 12px; overflow: hidden; text-overflow: ellipsis; }
+.pf-board { position: absolute; display: flex; box-sizing: border-box; height: 40px; margin: 0; background: #f7f7f2; border: 3px solid #8d949c; outline: 1px solid #1d1a1f; color: #1d2430; pointer-events: auto; }
+.pf-board div { flex: 1; min-width: 0; text-align: center; display: flex; flex-direction: column; justify-content: center; }
+.pf-board div + div { border-left: 1px solid #c9ced3; }
+.pf-board dd { margin: 0; font: 14px/16px "Silkscreen", monospace; }
+.pf-board dt { font-size: 10px; line-height: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pf-board .alert { background: var(--waiting); color: #3a2a00; }
+
+/* name tags under the desks: three lines of 10px */
+.pf-tag {
+  position: absolute; box-sizing: border-box; overflow: hidden; display: flex; flex-direction: column; margin: 0; padding: 2px 4px; text-align: center;
+  background: rgba(17, 20, 28, .93); border: 1px solid #454b5e; border-radius: 4px; color: #fff; font: 10px/13px "IBM Plex Mono", monospace;
+}
+.pf-tag span { display: block; width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pf-tag .pf-who { font-family: "Silkscreen", monospace; line-height: 12px; color: #c4cbe0; }
+.pf-tag .pf-state { color: var(--muted); line-height: 12px; }
+.pf-tag.lead { border-color: #e0b030; }
+.pf-tag.lead .pf-who { color: var(--accent); }
+.pf-tag.working .pf-state { color: var(--working); }
+.pf-tag.idle .pf-task { color: #b9bdc9; }
+.pf-tag.waiting { background: var(--waiting); border-color: #3a2a00; color: #3a2a00; }
+.pf-tag.waiting .pf-who, .pf-tag.waiting .pf-state { color: #3a2a00; font-weight: 600; }
+.pf-tag:hover, .pf-tag:focus-visible { border-color: #fff; }
+
+.pf-more, .pf-archive { position: absolute; padding: 4px 8px; border-radius: 4px; background: #111a22; border: 1px solid #8d949c; color: #eafffd; font: 10px/13px "Silkscreen", monospace; white-space: nowrap; }
+.pf-more { transform: translate(-50%, 0); }
+.pf-more.waiting { background: var(--waiting); color: #3a2a00; border-color: #3a2a00; }
+.pf-empty { position: absolute; margin: 0; text-align: center; font-size: 12px; line-height: 1.6; color: var(--text); }
+
+.pf-card {
+  position: absolute; z-index: 6; width: 240px; max-height: 260px; overflow: auto; box-sizing: border-box; padding: 8px 10px; border-radius: 8px;
+  background: #111a22; border: 1px solid #7fe3e0; color: #eafffd; font-size: 11px; line-height: 1.45; box-shadow: 0 10px 30px rgba(0,0,0,.6); overflow-wrap: anywhere;
+}
+.pf-card b { display: block; font-family: "Silkscreen", monospace; font-size: 11px; margin-right: 18px; }
+.pf-card p { margin: 4px 0 0; }
+.pf-card p.task { color: #fff; font-weight: 600; }
+.pf-close { position: absolute; top: 4px; right: 6px; background: none; border: 0; color: inherit; font-size: 15px; }
+
+@media (max-width: 760px) { .floor-tabs { margin-bottom: 6px; } .floor-tabs button { padding: 0 8px; gap: 5px; } }

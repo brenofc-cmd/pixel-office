@@ -5,7 +5,8 @@ import os from "node:os";
 import path from "node:path";
 import WebSocket from "ws";
 const home = process.env.PIXEL_OFFICE_HOME || fs.mkdtempSync(path.join(os.tmpdir(), "po-smoke-"));
-const port = 4700 + Math.floor(Math.random() * 200);
+let port = 4700 + Math.floor(Math.random() * 200);
+if (port === 4747) port++; // the real office's: this script writes settings and shuts down whoever answers
 // visitors: a fake `claude` command (it notes every call) and an empty Claude folder, never the real ones
 const fake = fs.mkdtempSync(path.join(os.tmpdir(), "po-smoke-claude-"));
 const calls = path.join(fake, "calls.txt");
@@ -15,15 +16,33 @@ fs.appendFileSync(${JSON.stringify(calls)}, "x");
 console.log(JSON.stringify([{ sessionId: "smoke-session", cwd: "/work/demo", name: "outside", status: "busy", startedAt: 1 }]));
 `);
 const callCount = () => (fs.existsSync(calls) ? fs.readFileSync(calls, "utf8").length : 0);
-const child = spawn(process.execPath, [path.resolve(import.meta.dirname, "..", "bin", "pixel-office.js"), "--global", "--no-open", "--port", String(port)], { env: { ...process.env, PIXEL_OFFICE_HOME: home, PIXEL_OFFICE_SAMPLES: "1", PIXEL_OFFICE_CLAUDE_BIN: bin, PIXEL_OFFICE_CLAUDE_DIR: fake }, stdio: ["ignore", "pipe", "pipe"] });
+const start = () => spawn(process.execPath, [path.resolve(import.meta.dirname, "..", "bin", "pixel-office.js"), "--global", "--no-open", "--port", String(port)], { env: { ...process.env, PIXEL_OFFICE_HOME: home, PIXEL_OFFICE_SAMPLES: "1", PIXEL_OFFICE_CLAUDE_BIN: bin, PIXEL_OFFICE_CLAUDE_DIR: fake }, stdio: ["ignore", "pipe", "pipe"] });
 let log = "";
-child.stdout.on("data", (d) => { log += d; });
-child.stderr.on("data", (d) => { log += d; });
+const launch = () => {
+  const c = start();
+  c.stdout.on("data", (d) => { log += d; });
+  c.stderr.on("data", (d) => { log += d; });
+  return c;
+};
+let child = launch();
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-try {
+const answered = async () => {
   let ok = false;
   for (let i = 0; i < 40 && !ok; i++) { await sleep(500); try { ok = (await fetch(`http://127.0.0.1:${port}/api/options`)).ok; } catch {} }
   if (!ok) throw new Error("server did not answer\n" + log);
+};
+const shutdown = async () => {
+  const r = await fetch(`http://127.0.0.1:${port}/api/shutdown`, { method: "POST" });
+  if (!r.ok) throw new Error("shutdown failed");
+  await sleep(1500);
+  if (child.exitCode === null) throw new Error("server still running after shutdown");
+};
+const settings = async (body) => {
+  const res = await fetch(`http://127.0.0.1:${port}/api/settings`, body ? { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify(body) } : {});
+  return { status: res.status, body: await res.json() };
+};
+try {
+  await answered();
   const opts = await (await fetch(`http://127.0.0.1:${port}/api/options`)).json();
   if (!opts.locale || !Array.isArray(opts.offices)) throw new Error("bad /api/options");
   const html = await (await fetch(`http://127.0.0.1:${port}/`)).text();
@@ -51,7 +70,7 @@ try {
   const open = async () => {
     const got = [];
     const ws = new WebSocket(`ws://127.0.0.1:${port}`);
-    ws.on("message", (d) => { const m = JSON.parse(d); if (m.type === "init" || m.type === "visitors") got.push(m); });
+    ws.on("message", (d) => { const m = JSON.parse(d); if (["init", "visitors", "owner"].includes(m.type)) got.push(m); });
     await new Promise((res, rej) => { ws.once("open", res); ws.once("error", rej); });
     return { ws, got };
   };
@@ -78,15 +97,25 @@ try {
   second.ws.close();
   await setVisitors(true);
   await until(() => screen.got.at(-1).list?.length === 1, "visitors did not come back");
+  // the owner's name: refused when it is not one short line, sent to the screens when it changes, kept after a restart
+  if (screen.got[0].owner !== "") throw new Error("init has no empty owner");
+  for (const ownerName of ["a".repeat(41), "two\nlines", 5]) {
+    const r = await settings({ ownerName });
+    if (r.status !== 400 || !r.body.error || r.body.error.startsWith("server.")) throw new Error(`owner name accepted: ${JSON.stringify(ownerName)}`);
+  }
+  if ((await settings({ ownerName: " Zelia Example " })).body.ownerName !== "Zelia Example") throw new Error("owner name not saved");
+  await until(() => screen.got.some((m) => m.type === "owner" && m.owner === "Zelia Example"), "no owner message");
   screen.ws.close();
   await sleep(500);
   before = callCount();
   await sleep(3500);
   if (callCount() !== before) throw new Error("the claude command runs after the last screen closed");
-  const r = await fetch(`http://127.0.0.1:${port}/api/shutdown`, { method: "POST" });
-  if (!r.ok) throw new Error("shutdown failed");
-  await sleep(1500);
-  if (child.exitCode === null) throw new Error("server still running after shutdown");
+  await shutdown();
+  child = launch();
+  await answered();
+  if ((await settings()).body.ownerName !== "Zelia Example") throw new Error("owner name lost on restart");
+  if ((await settings({ ownerName: "" })).body.ownerName !== "") throw new Error("owner name not erased");
+  await shutdown();
   console.log(`smoke ok (${emps.map((e) => e.name).join(", ")})`);
 } catch (e) {
   console.error(e.message); child.kill(); process.exit(1);

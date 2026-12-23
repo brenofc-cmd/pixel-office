@@ -70,7 +70,7 @@ const settingsUI = (() => {
   }
   async function saveSwitch(el) {
     const k = el.dataset.key;
-    const value = el.type === "checkbox" ? el.checked : k === "compactAtTokens" ? Math.round(Number(el.value) || 0) * 1000 : Number(el.value);
+    const value = el.type === "checkbox" ? el.checked : el.type === "text" ? el.value : k === "compactAtTokens" ? Math.round(Number(el.value) || 0) * 1000 : Number(el.value);
     el.disabled = true;
     try { data = await api("PUT", "/api/settings", { [k]: value }); toast(t("ui.settings.saved")); }
     catch (err) { toast(err.message); }

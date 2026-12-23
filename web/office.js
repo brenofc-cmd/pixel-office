@@ -87,7 +87,7 @@ class Office {
     this.last = performance.now();
     this.labelEls = new Map();
     this.roomEls = [];
-    this.visitors = window.OfficeVisitors ? new OfficeVisitors(this) : null; // web/visitors.js
+    this.hidden = false;        // the projects floor is on screen instead (web/projects.js): nothing is drawn
     canvas.addEventListener("mousemove", (e) => { if (!this.editing) this.onMove(e); });
     canvas.addEventListener("mouseleave", () => { this.hovered = null; canvas.classList.remove("hover"); });
     canvas.addEventListener("click", (e) => {
@@ -95,7 +95,6 @@ class Office {
       const id = this.hitTest(e);
       if (id) this.react(id); // little hop / wave + balloon; never blocks the panel below
       if (id && this.clickHandler) this.clickHandler(id);
-      if (id) this.visitors?.close(); else this.visitors?.click(e); // (employees come first)
     });
     window.addEventListener("resize", () => this.fit());
     this.buildStatic();
@@ -423,7 +422,11 @@ class Office {
     const rosterH = roster && getComputedStyle(roster).display !== "none" ? Math.max(roster.offsetHeight, 36) + 14 : 0;
     const bar = stage.querySelector(".layout-bar"); // the layout editor's palette under the office
     const barH = bar && !bar.hidden ? bar.offsetHeight + 12 : 0;
-    const ch = stage.clientHeight - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom) - rosterH - barH;
+    const tabs = stage.querySelector(".floor-tabs");
+    const tabsH = tabs ? tabs.offsetHeight + parseFloat(getComputedStyle(tabs).marginBottom) : 0;
+    const banner = stage.querySelector(".offline-banner"); // shown while the server is away
+    const bannerH = banner && banner.offsetHeight ? banner.offsetHeight + parseFloat(getComputedStyle(banner).marginBottom) : 0;
+    const ch = stage.clientHeight - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom) - rosterH - barH - tabsH - bannerH;
     const raw = Math.min(cw / LW, ch / LH);
     // 1/16 steps keep pixels crisp; cap at 2.5× for 4K screens, floor at 0.3× for phones
     this.scale = Math.max(0.3, Math.min(2.5, Math.floor(raw * 16) / 16));
@@ -596,7 +599,7 @@ class Office {
 
   onMove(ev) {
     this.hovered = this.hitTest(ev);
-    this.canvas.classList.toggle("hover", !!this.hovered || (this.visitors?.hit(ev) ?? null) !== null);
+    this.canvas.classList.toggle("hover", !!this.hovered);
   }
 
   // ---------- render ----------
@@ -608,7 +611,7 @@ class Office {
       if (REDUCED_MOTION.matches && now - this.last < 200) return;
       this.last = now;
       this.update(dt, now);
-      this.draw(now);
+      if (!this.hidden) this.draw(now);
     };
     requestAnimationFrame(loop);
   }
@@ -651,14 +654,12 @@ class Office {
       });
     }
     for (const it of this.eventItems(t)) items.push(it);
-    if (this.visitors) items.push(...this.visitors.items(t));
     items.sort((a, c) => a.y - c.y);
     for (const it of items) it.draw(b);
     if (this.editing && this.editorDraw) this.editorDraw(b, t);
     const occupied = new Map(this.emps.filter((e) => e.spot && !e.path.length).map((e) => [e.spot.key, e.spot.group || e.spot.key]));
     for (const e of this.emps) { drawOverhead(b, e, t, occupied); drawLifeOverhead(b, e, t); }
     for (const e of this.emps) if (this.isNapping(e)) drawZzz(b, e, t);
-    this.visitors?.overlay(b, t);
     drawDayNight(b, t, this.evt);
     for (const p of this.particles) { b.save(); b.translate(p.x, p.y); b.rotate(p.rot); b.globalAlpha = Math.min(1, p.life); b.fillStyle = p.col; b.fillRect(-p.w / 2, -p.h / 2, p.w, p.h); b.restore(); }
     if (this.offline) { b.fillStyle = "rgba(10,12,20,.55)"; b.fillRect(0, 0, LW, LH); }
@@ -2784,17 +2785,13 @@ const deskStub = (seat) => ({ seat, tx: -1, ty: -1, path: [], status: "idle", co
 window.THEME_NAMES = THEME_NAMES;
 
 // ---------- characters (32x48 box, feet at oy+48, slim ~3.5 heads tall) ----------
-function drawPerson(b, ox, oy, e, o) {
-  for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) personShapes(b, ox + dx, oy + dy, e, o, OUTLINE);
-  personShapes(b, ox, oy, e, o, null);
-}
+// e.role (optional: "owner", "lead", "agent") changes what is worn; the heads, the arms and the finishing pass are in people.js.
+function drawPerson(b, ox, oy, e, o) { PeopleArt.draw(b, ox, oy, e, o, personShapes); }
 
 // Normalizes look fields (older configs used accessory: "glasses" and beard: true/false).
 const SHOE_DEFAULT = { dark: "#26222a", sneakers: "#f2f2f2", hightops: "#c0392b", boots: "#5a3a22", loafers: "#5a3a22", sandals: "#c9a074", heels: "#1c1a20" };
 function shoeDefault(style) { return SHOE_DEFAULT[style] || SHOE_DEFAULT.dark; }
 const PANTS_LIKE = ["pants", "cargo", "joggers"];
-const SCALP = ["bald", "balding"];   // no hair on top of the head
-const SHAVED = ["buzz", "mohawk"];   // base hair drawn in a faded tone
 function outfit(L) {
   const glasses = L.glasses && L.glasses !== "none" ? L.glasses : L.accessory === "glasses" ? "square" : "none";
   const topStyle = L.blazer ? "blazer" : L.topStyle || "tshirt";
@@ -2825,28 +2822,24 @@ function bodyParams(body) {
   }
 }
 
-function personShapes(b, ox, oy, e, o, mono) {
-  const L = e.look;
+// `b` is people.js' recorder: rectangles in the 32x48 box, each tagged with the body part (b.part).
+function personShapes(b, e, o) {
+  const L = e.look.topStyle === "blazer" && !e.look.blazer ? { ...e.look, blazer: "#242a46" } : e.look; // (hand-edited: no colour)
   const F = outfit(L);
   const P = bodyParams(L.body);
-  const flip = o.dir === "left";
-  if (flip) { b.save(); b.translate(ox * 2 + 32, 0); b.scale(-1, 1); }
-  const dir = flip ? "right" : o.dir;
-  const C = (col) => { b.fillStyle = mono || col; };
-  const R = (x, y, w, h) => b.fillRect(ox + x, oy + y, w, h);
+  const dir = o.anim === "await" ? "down" : o.dir === "left" ? "right" : o.dir;
+  b.flip = o.anim !== "await" && o.dir === "left";
+  const role = e.role === "lead" || e.role === "owner" ? e.role : null;
+  const PA = PeopleArt, PART = PA.part;
+  const C = (col) => { b.fillStyle = col; };
+  const R = (x, y, w, h) => b.fillRect(x, y, w, h);
   const suit = F.topStyle === "suit";
   const skin = L.skin, hair = L.hair, top = L.top, bottom = suit ? top : L.bottom || "#2f3548";
   const topDark = shade(top, -40), topLight = shade(top, 28), topMid = shade(top, -18);
-  const hairLight = shade(hair, 38), hairDark = shade(hair, -28);
-  const skinDark = shade(skin, -30), skinLight = shade(skin, 18);
+  const skinDark = shade(skin, -30);
   const bottomDark = shade(bottom, -26), bottomLight = shade(bottom, 16);
-  const hatDark = shade(F.hatColor, -35), hatLight = shade(F.hatColor, 30);
   const hs = F.hairStyle;
-  const scalp = SCALP.includes(hs);
-  const hairBase = SHAVED.includes(hs) ? mix(skin, hair, 0.55) : hair;
-  const beardC = F.beardColor, beardLight = shade(beardC, 38);
-  const stubble = mix(skin, beardC, 0.35);
-  const sleeveC = F.topStyle === "tank" ? skin : top;
+  const sleeveC = role === "owner" ? L.blazer || "#242a46" : F.topStyle === "tank" ? skin : top;
   const pantsLike = PANTS_LIKE.includes(F.bottomStyle);
   const legCloth = pantsLike || F.bottomStyle === "bermuda";
   const sitting = ["sit", "type", "wave", "slump", "sip", ...LIFE_SEATED].includes(o.anim);
@@ -2876,6 +2869,7 @@ function personShapes(b, ox, oy, e, o, mono) {
   const shoe = (x, y, w = lw + 1, side = false) => {
     const c = F.shoeColor, cD = shade(c, -40), cL = shade(c, 30);
     const sole = lum(c) > 150 ? "#9a9a9a" : "#e8e8e8";
+    b.part = PART.SHOE;
     switch (F.shoes) {
       case "sneakers": C(c); R(x, y, w, 4); C(e.color || top); R(x + 1, y + 1, w - 2, 1); C(sole); R(x, y + 3, w, 1); break;
       case "hightops": C(c); R(x, y - 2, w, 5); C(cL); R(x + 1, y - 1, w - 2, 1); R(x + 1, y + 1, w - 2, 1); C(sole); R(x, y + 3, w, 1); break;
@@ -2887,12 +2881,14 @@ function personShapes(b, ox, oy, e, o, mono) {
         if (side) { C(cD); R(x + 1, y - 1, w - 2, 1); C(c); R(x, y, w, 2); R(x + w - 2, y + 2, 2, 2); C(cD); R(x, y + 2, 1, 2); C(cL); R(x + 2, y, 2, 1); }
         else { C(cD); R(x + 1, y - 1, w - 1, 1); C(c); R(x + 1, y, w - 1, 3); C(cL); R(x + 2, y, w - 4, 1); C(cD); R(x + 1, y + 3, 1, 1); R(x + 3, y + 3, w - 4, 1); }
         break;
-      default: C(c); R(x, y, w, 4); C(cL); R(x + 1, y, w - 2, 1);
+      default: C(c); R(x, y, w, 4); C(cL); R(x + 1, y, w - 2, 2); C(cD); R(x, y + 3, w, 1);
     }
+    b.part = PART.LEGS;
   };
 
   // ---- legs (front/back) ----
   const legsFront = () => {
+    b.part = PART.LEGS;
     if (sitting) {
       C(clothColor); R(tx, 29, tw, 5);
       C(clothDark); R(tx, 33, tw, 1);
@@ -2910,6 +2906,7 @@ function personShapes(b, ox, oy, e, o, mono) {
     if (pantsLike) {
       C(bottom); R(lxL, 29, lw, 15 - lL); R(lxR, 29, lw, 15 - lR);
       C(bottomDark); R(lxL + lw - 2, 29, 2, 15 - lL); R(lxR + lw - 2, 29, 2, 15 - lR);
+      R(lxL + 1, 37 - lL, 2, 1); R(lxR + 1, 37 - lR, 2, 1); // knee crease
       if (F.bottomStyle === "cargo") {
         C(bottomLight); R(lxL, 35, lw - 1, 3); R(lxR + 1, 35, lw - 1, 3);
         C(bottomDark); R(lxL, 34, lw - 1, 1); R(lxR + 1, 34, lw - 1, 1); R(lxL, 38, lw - 1, 1); R(lxR + 1, 38, lw - 1, 1);
@@ -2937,6 +2934,7 @@ function personShapes(b, ox, oy, e, o, mono) {
 
   // ---- torso (front) ----
   const torsoFront = () => {
+    b.part = PART.TORSO;
     if (F.topStyle === "hoodie") { C(topDark); R(cx - 8, 11 + H, 16, 6); }
     C(top);
     if (fem) { R(tx, 16 + T, tw, 7); R(tx + 2, 23 + T, tw - 4, 3); R(tx + 1, 26 + T, tw - 2, 1); R(tx, 27 + T, tw, 2); }
@@ -2996,13 +2994,8 @@ function personShapes(b, ox, oy, e, o, mono) {
     if (P.belly) { C(skin); R(13, 14 + H, 6, 3); }
   };
 
-  const arm = (x, y, sleeve, hand) => {
-    C(sleeveC); R(x, y, aw, sleeve);
-    if (F.topStyle === "sweater") { C(topDark); R(x, y + sleeve - 1, aw, 1); }
-    if (suit) { C("#f7f7f7"); R(x, y + sleeve - 1, aw, 1); }
-    if (hand) { C(skin); R(x, y + sleeve, aw, 4); }
-    if (P.shoulders && F.topStyle !== "tank") { C(topDark); R(x, y + 3, aw, 1); }
-  };
+  const k = { b, e, o, R, C, L, F, P, role, hs, H, T, skin, sleeveC, suit, sitting, cx, blink, lau, lt, still, lauPose };
+  const arm = (x, y, sleeve, hand) => PA.arm(k, x, y, sleeve, hand);
 
   // tool-shaped working poses (o.tool) and idle desk micro moves (o.micro); false = not handled
   const workArms = () => {
@@ -3057,8 +3050,7 @@ function personShapes(b, ox, oy, e, o, mono) {
       case "stretch": {
         // both arms up and out, drifting apart and back
         const sp = Math.round(Math.sin(Math.min(1, (o.microT || 0) / 2400) * Math.PI) * 3);
-        C(sleeveC); R(axL - sp, 3 + H, aw, 15 + T - H); R(axR + sp, 3 + H, aw, 15 + T - H);
-        C(skin); R(axL - sp, -1 + H, aw, 4); R(axR + sp, -1 + H, aw, 4);
+        PA.raised(k, -1, sp); PA.raised(k, 1, sp);
         return true;
       }
       case "clock": {
@@ -3111,27 +3103,22 @@ function personShapes(b, ox, oy, e, o, mono) {
         C(skin); R(axL + 1, 22 + T + fl * 2, 5, 3); R(axR - 3, 24 + T - fl * 2, 5, 3);
         return true;
       default:
-        C(sleeveC); R(axL - 3, 3 + H, aw, 15); R(axR + 2, 3 + H, aw, 15);
-        C(skin); R(axL - 3, -1 + H + fl, aw, 4); R(axR + 2, -1 + H + fl, aw, 4);
+        PA.raised(k, -1, 1, fl); PA.raised(k, 1, 1, fl);
         return true;
     }
   };
 
   const armsFront = () => {
     const swing = walking ? [0, 2, 0, -2][f] : 0;
+    b.part = PART.ARM;
     if ((o.tool || o.micro) && workArms()) return;
     if (laughArms()) return;
     switch (o.anim) {
-      case "type": {
-        const tap = Math.floor(o.t / 160) % 2;
-        arm(axL, 17 + T, 6, false); arm(axR, 17 + T, 6, false);
-        C(skin); R(axL + 1, 23 + T + tap, 5, 3); R(axR - 3, 24 + T - tap, 5, 3);
-        break;
-      }
+      case "type": PA.typeArms(k, Math.floor(o.t / 160) % 2); break;
+      case "await": PA.awaitArms(k); break;
       case "wave": {
         arm(axL, 17 + T, 7, true);
-        C(sleeveC); R(axR, 6 + H, aw, 12);
-        C(skin); R(axR + (Math.floor(o.t / 250) % 2), 2 + H, aw + 1, 4);
+        PA.raised(k, 1, Math.floor(o.t / 250) % 2);
         break;
       }
       case "drink": {
@@ -3147,7 +3134,7 @@ function personShapes(b, ox, oy, e, o, mono) {
       case "think": {
         arm(axL, 17 + T, 7, true);
         C(sleeveC); R(axR, 17 + T, aw, 5);
-        C(skin); R(19, 11 + H, 5, 4);
+        C(shade(skin, -85)); R(18, 11 + H, 6, 5); C(skin); R(19, 11 + H, 5, 4); // (edged: a hand over a face of the same skin)
         break;
       }
       case "read": {
@@ -3178,15 +3165,13 @@ function personShapes(b, ox, oy, e, o, mono) {
         // both arms thrown up (stretch = lazy, cheer = victory V)
         const up = Math.floor(o.t / (o.anim === "cheer" ? 180 : 500)) % 2;
         const sp = o.anim === "cheer" ? 2 : 0;
-        C(sleeveC); R(axL - 2 - sp, 3 + H, aw, 15); R(axR + 1 + sp, 3 + H, aw, 15);
-        C(skin); R(axL - 2 - sp, -1 + H + up, aw, 4); R(axR + 1 + sp, -1 + H + up, aw, 4);
+        PA.raised(k, -1, sp, up); PA.raised(k, 1, sp, up);
         break;
       }
-      case "yawn": arm(axL, 17 + T, 7, true); C(sleeveC); R(axR, 15 + T, aw, 4); C(skin); R(14, 12 + H, 9, 3); break;
+      case "yawn": arm(axL, 17 + T, 7, true); C(sleeveC); R(axR, 15 + T, aw, 4); C(shade(skin, -85)); R(13, 11 + H, 10, 5); C(skin); R(14, 12 + H, 9, 3); break;
       case "hop": {
         arm(axL, 17 + T, 7, true);
-        C(sleeveC); R(axR, 6 + H, aw, 12);
-        C(skin); R(axR + (Math.floor(o.t / 250) % 2), 2 + H, aw + 1, 4);
+        PA.raised(k, 1, Math.floor(o.t / 250) % 2);
         break;
       }
       case "paper": {
@@ -3229,173 +3214,15 @@ function personShapes(b, ox, oy, e, o, mono) {
     }
   };
 
-  // ---- hats (front / back / side) ----
-  const hatFront = () => {
-    const c = F.hatColor;
-    switch (F.hat) {
-      case "cap": C(c); R(8, 0 + H, 16, 6); R(9, -1 + H, 14, 1); C(hatLight); R(10, 1 + H, 5, 1); C(hatDark); R(7, 6 + H, 18, 2); R(15, 0 + H, 1, 6); break;
-      case "beanie": C(c); R(8, -1 + H, 16, 8); R(9, -2 + H, 14, 1); C(hatDark); R(8, 5 + H, 16, 2); C(hatLight); R(13, -4 + H, 6, 2); R(10, 0 + H, 4, 1); break;
-      case "cowboy": C(c); R(5, 4 + H, 22, 2); R(5, 3 + H, 1, 1); R(26, 3 + H, 1, 1); R(9, -3 + H, 14, 8); C(hatDark); R(5, 6 + H, 22, 1); R(9, 2 + H, 14, 1); R(12, -3 + H, 8, 1); C(hatLight); R(11, -2 + H, 3, 1); break;
-      case "fedora": C(c); R(6, 4 + H, 20, 2); R(9, -2 + H, 14, 7); C(hatDark); R(6, 6 + H, 20, 1); R(9, 2 + H, 14, 2); R(12, -2 + H, 8, 1); C(hatLight); R(11, -1 + H, 3, 1); break;
-      case "bucket": C(c); R(9, -2 + H, 14, 7); R(7, 4 + H, 18, 2); R(6, 5 + H, 2, 3); R(24, 5 + H, 2, 3); C(hatDark); R(9, 3 + H, 14, 1); R(7, 6 + H, 18, 1); R(6, 7 + H, 2, 1); R(24, 7 + H, 2, 1); C(hatLight); R(11, -1 + H, 4, 1); break;
-      case "beret": C(c); R(8, -2 + H, 13, 1); R(6, -1 + H, 17, 3); R(9, 2 + H, 13, 2); C(hatDark); R(9, 3 + H, 13, 1); R(15, -3 + H, 2, 1); C(hatLight); R(9, -1 + H, 4, 1); break;
-      case "bandana": C(c); R(9, -2 + H, 13, 1); R(8, -1 + H, 15, 5); R(22, 3 + H, 2, 2); R(23, 5 + H, 2, 3); R(24, 8 + H, 1, 1); C(hatDark); R(8, 3 + H, 15, 1); R(23, 5 + H, 2, 1); C(hatLight); R(10, 0 + H, 4, 1); break;
-      case "hood": C(c); R(7, -2 + H, 18, 4); R(7, 2 + H, 3, 13); R(22, 2 + H, 3, 13); R(6, 13 + H, 4, 4); R(22, 13 + H, 4, 4); C(hatDark); R(10, 1 + H, 12, 1); R(9, 2 + H, 1, 11); R(22, 2 + H, 1, 11); R(6, 16 + H, 4, 1); R(22, 16 + H, 4, 1); C(hatLight); R(9, -1 + H, 4, 1); break;
-    }
-  };
-  const hatBack = () => {
-    const c = F.hatColor;
-    switch (F.hat) {
-      case "cap": C(c); R(8, 0 + H, 16, 6); R(9, -1 + H, 14, 1); C(hatDark); R(8, 5 + H, 16, 2); R(13, 4 + H, 6, 2); break;
-      case "beanie": C(c); R(8, -1 + H, 16, 8); R(9, -2 + H, 14, 1); C(hatDark); R(8, 5 + H, 16, 2); C(hatLight); R(13, -4 + H, 6, 2); break;
-      case "cowboy": C(c); R(5, 4 + H, 22, 2); R(5, 3 + H, 1, 1); R(26, 3 + H, 1, 1); R(9, -3 + H, 14, 8); C(hatDark); R(5, 6 + H, 22, 1); R(9, 2 + H, 14, 1); C(hatLight); R(11, -2 + H, 3, 1); break;
-      case "fedora": C(c); R(6, 4 + H, 20, 2); R(9, -2 + H, 14, 7); C(hatDark); R(6, 6 + H, 20, 1); R(9, 2 + H, 14, 2); C(hatLight); R(11, -1 + H, 3, 1); break;
-      case "bucket": C(c); R(9, -2 + H, 14, 7); R(7, 4 + H, 18, 2); R(6, 5 + H, 2, 3); R(24, 5 + H, 2, 3); C(hatDark); R(9, 3 + H, 14, 1); R(7, 6 + H, 18, 1); R(6, 7 + H, 2, 1); R(24, 7 + H, 2, 1); C(hatLight); R(11, -1 + H, 4, 1); break;
-      case "beret": C(c); R(8, -2 + H, 13, 1); R(6, -1 + H, 17, 3); R(9, 2 + H, 13, 2); C(hatDark); R(9, 3 + H, 13, 1); R(15, -3 + H, 2, 1); C(hatLight); R(9, -1 + H, 4, 1); break;
-      case "bandana": C(c); R(9, -2 + H, 13, 1); R(8, -1 + H, 15, 5); C(hatDark); R(8, 3 + H, 15, 1); R(14, 3 + H, 4, 2); C(c); R(13, 5 + H, 2, 4); R(17, 5 + H, 2, 4); C(hatDark); R(13, 8 + H, 2, 1); R(17, 8 + H, 2, 1); break;
-      case "hood": C(c); R(7, -2 + H, 18, 17); R(6, 13 + H, 20, 4); R(15, -3 + H, 2, 1); C(hatDark); R(15, -1 + H, 2, 14); R(6, 16 + H, 20, 1); C(hatLight); R(9, -1 + H, 4, 1); break;
-    }
-  };
-  const hatSide = () => {
-    const c = F.hatColor;
-    switch (F.hat) {
-      case "cap": C(c); R(9, 0 + H, 14, 6); R(10, -1 + H, 12, 1); C(hatDark); R(17, 5 + H, 9, 2); C(hatLight); R(11, 1 + H, 4, 1); break;
-      case "beanie": C(c); R(9, -1 + H, 14, 8); R(10, -2 + H, 12, 1); C(hatDark); R(9, 5 + H, 14, 2); C(hatLight); R(11, -4 + H, 5, 2); break;
-      case "cowboy": C(c); R(5, 4 + H, 23, 2); R(5, 3 + H, 1, 1); R(27, 3 + H, 1, 1); R(10, -3 + H, 13, 8); C(hatDark); R(5, 6 + H, 23, 1); R(10, 2 + H, 13, 1); R(13, -3 + H, 7, 1); C(hatLight); R(12, -2 + H, 3, 1); break;
-      case "fedora": C(c); R(6, 4 + H, 21, 2); R(25, 6 + H, 2, 1); R(10, -2 + H, 13, 7); C(hatDark); R(6, 6 + H, 19, 1); R(10, 2 + H, 13, 2); R(13, -2 + H, 7, 1); C(hatLight); R(12, -1 + H, 3, 1); break;
-      case "bucket": C(c); R(10, -2 + H, 13, 7); R(8, 4 + H, 18, 2); R(7, 5 + H, 2, 3); R(25, 5 + H, 2, 3); C(hatDark); R(10, 3 + H, 13, 1); R(8, 6 + H, 18, 1); R(7, 7 + H, 2, 1); R(25, 7 + H, 2, 1); C(hatLight); R(12, -1 + H, 4, 1); break;
-      case "beret": C(c); R(9, -2 + H, 12, 1); R(6, -1 + H, 17, 3); R(10, 2 + H, 12, 2); C(hatDark); R(10, 3 + H, 12, 1); R(14, -3 + H, 2, 1); C(hatLight); R(9, -1 + H, 4, 1); break;
-      case "bandana": C(c); R(10, -2 + H, 12, 1); R(9, -1 + H, 14, 5); R(7, 3 + H, 3, 2); R(6, 5 + H, 2, 4); C(hatDark); R(9, 3 + H, 14, 1); R(7, 5 + H, 1, 3); R(6, 8 + H, 2, 1); C(hatLight); R(11, 0 + H, 4, 1); break;
-      case "hood": C(c); R(8, -2 + H, 16, 4); R(8, 2 + H, 5, 13); R(7, 13 + H, 6, 4); R(22, 1 + H, 2, 4); C(hatDark); R(13, 1 + H, 9, 1); R(12, 2 + H, 1, 11); R(7, 16 + H, 6, 1); C(hatLight); R(10, -1 + H, 4, 1); break;
-    }
-  };
-
-  const glassesFront = () => {
-    if (F.glasses === "square") {
-      C("#6b7482"); R(11, 11 + H, 3, 1); R(18, 11 + H, 3, 1); R(11, 8 + H, 1, 3); R(20, 8 + H, 1, 3); R(15, 9 + H, 2, 1);
-      C("rgba(200,225,255,.35)"); R(12, 8 + H, 2, 3); R(18, 8 + H, 2, 3);
-    } else if (F.glasses === "round") {
-      C("#3a3f4a"); R(11, 7 + H, 3, 1); R(18, 7 + H, 3, 1); R(11, 11 + H, 3, 1); R(18, 11 + H, 3, 1);
-      R(10, 8 + H, 1, 3); R(14, 8 + H, 1, 3); R(17, 8 + H, 1, 3); R(21, 8 + H, 1, 3); R(15, 9 + H, 2, 1);
-      C("rgba(200,225,255,.3)"); R(11, 8 + H, 3, 3); R(18, 8 + H, 3, 3);
-    } else if (F.glasses === "sun") {
-      C("#1c1a20"); R(10, 8 + H, 5, 3); R(17, 8 + H, 5, 3); R(15, 8 + H, 2, 1);
-      C("#4a5a6a"); R(11, 8 + H, 1, 1); R(18, 8 + H, 1, 1);
-    }
-  };
-
-  const beardFront = () => {
-    switch (F.beard) {
-      case "full": case "stubble": case "long":
-        C(F.beard === "stubble" ? stubble : beardC); R(10, 11 + H, 2, 3); R(20, 11 + H, 2, 3); R(11, 13 + H, 10, 2);
-        if (F.beard === "long") { R(12, 15 + H, 8, 3); R(13, 18 + H, 6, 1); C(beardLight); R(15, 14 + H, 1, 4); }
-        C(skinDark); R(15, 12 + H, 2, 1);
-        break;
-      case "chin": // circle beard: mustache joined to a rounded chin beard
-        C(beardC); R(12, 11 + H, 8, 1); R(12, 12 + H, 1, 2); R(19, 12 + H, 1, 2); R(12, 13 + H, 8, 2); R(13, 15 + H, 6, 1);
-        C(beardLight); R(14, 14 + H, 1, 1);
-        break;
-      case "goatee": // narrow chin tuft tapering to a point
-        C(beardC); R(14, 13 + H, 4, 2); R(14, 15 + H, 4, 1); R(15, 16 + H, 2, 1); R(15, 17 + H, 1, 1);
-        C(beardLight); R(15, 13 + H, 1, 3);
-        break;
-      case "mustache": C(beardC); R(12, 11 + H, 8, 1); R(12, 12 + H, 1, 1); R(19, 12 + H, 1, 1); break;
-    }
-  };
-  const beardSide = () => {
-    switch (F.beard) {
-      case "full": case "stubble": case "long":
-        C(F.beard === "stubble" ? stubble : beardC); R(14, 12 + H, 8, 3);
-        if (F.beard === "long") { R(15, 15 + H, 6, 3); R(16, 18 + H, 4, 1); C(beardLight); R(17, 14 + H, 1, 4); }
-        break;
-      case "chin": C(beardC); R(18, 11 + H, 4, 1); R(21, 12 + H, 1, 1); R(16, 13 + H, 6, 2); R(17, 15 + H, 4, 1); break;
-      case "goatee": C(beardC); R(18, 13 + H, 4, 2); R(18, 15 + H, 3, 1); R(19, 16 + H, 2, 1); R(19, 17 + H, 1, 1); break;
-      case "mustache": C(beardC); R(18, 11 + H, 4, 1); R(18, 12 + H, 1, 1); break;
-    }
-  };
-
-  const headFront = () => {
-    C(skin);
-    if (L.fem) { R(10, 3 + H, 12, 9); R(11, 12 + H, 10, 2); R(13, 14 + H, 6, 1); }
-    else { R(10, 3 + H, 12, 10); R(11, 13 + H, 10, 2); }
-    if (P.belly) { C(skin); R(9, 8 + H, 1, 6); R(22, 8 + H, 1, 6); R(10, 13 + H, 12, 2); }
-    C(skinDark); R(20, 6 + H, 2, L.fem ? 6 : 7);
-    if (scalp) {
-      C(skin); R(10, 1 + H, 12, 2); R(11, 0 + H, 10, 1);
-      C(skinLight); R(12, 1 + H, 3, 1);
-      if (hs === "balding") { C(hair); R(9, 4 + H, 2, 6); R(21, 4 + H, 2, 6); C(hairDark); R(9, 9 + H, 2, 1); R(21, 9 + H, 2, 1); }
-    } else {
-      C(hairBase); R(9, 1 + H, 14, 6); R(10, 0 + H, 12, 1); R(9, 7 + H, 2, 3); R(21, 7 + H, 2, 3);
-      if (!SHAVED.includes(hs)) { C(hairLight); R(12, 2 + H, 4, 1); }
-    }
-    hairFront(b, ox, oy + H, L, C, hs);
-    hatFront();
-    if (!blink) {
-      C("#1c1a20"); R(12, 8 + H, 2, 3); R(18, 8 + H, 2, 3);
-      if (L.fem) { R(11, 7 + H, 3, 1); R(18, 7 + H, 3, 1); R(11, 8 + H, 1, 1); R(20, 8 + H, 1, 1); }
-      C(F.eyes); R(13, 9 + H, 1, 1); R(19, 9 + H, 1, 1);
-      C("#ffffff"); R(12, 8 + H, 1, 1); R(18, 8 + H, 1, 1);
-    } else if (lau) { // happy squint: ^ ^
-      C("#1c1a20"); R(12, 10 + H, 1, 1); R(13, 9 + H, 2, 1); R(14, 10 + H, 1, 1); R(18, 10 + H, 1, 1); R(19, 9 + H, 2, 1); R(20, 10 + H, 1, 1);
-    } else { C("#1c1a20"); R(12, 10 + H, 2, 1); R(18, 10 + H, 2, 1); if (L.fem) { R(11, 10 + H, 1, 1); R(20, 10 + H, 1, 1); } }
-    if (F.hat === "none") { C(hairDark); R(12, 6 + H, 2, 1); R(18, 6 + H, 2, 1); }
-    if (lau) {
-      // wide open laughing mouth: teeth on top, tongue at the bottom; a chuckle is smaller
-      const big = lau > 0.55 && (still || Math.floor(lt / 110) % 3 !== 2);
-      const mw = lau > 0.55 ? 6 : 4, mx = 16 - (mw >> 1);
-      C("#4a1522"); R(mx, 12 + H, mw, big ? 3 : 2);
-      C("#ffffff"); R(mx, 12 + H, mw, 1);
-      if (big) { C("#e0607a"); R(mx + 1, 14 + H, mw - 2, 1); }
-      if (lau > 0.5 && (still || Math.floor(lt / 260) % 4 === 1 || Math.floor(lt / 260) % 4 === 2)) { // tear
-        C("#8fd3ff"); const dy = still ? 0 : Math.floor(lt / 260) % 4 - 1; R((o.seed || 0) % 2 ? 12 : 19, 11 + H + dy, 1, 2);
-      }
-    } else if (o.talk) {
-      if (Math.floor((o.t + (o.seed || 0)) / 140) % 2) { C("#4a1522"); R(14, 12 + H, 3, 2); } else { C(L.fem ? "#d4607a" : skinDark); R(15, 12 + H, 2, 1); }
-    } else if (L.fem) { C("#d4607a"); R(15, 12 + H, 2, 1); C("#e98aa0"); R(15, 12 + H, 1, 1); }
-    else { C(skinDark); R(15, 12 + H, 2, 1); }
-    C(L.fem ? "#f0a0a8" : "#eaa5a0"); R(11, 11 + H, 1, 1); R(20, 11 + H, 1, 1);
-    if (L.fem && !["long", "bob", "afro"].includes(hs)) { C("#f2c14e"); R(9, 10 + H, 1, 2); R(22, 10 + H, 1, 2); }
-    beardFront();
-    glassesFront();
-    accessoryFront(b, ox, oy + H, L, C);
-    if (o.deep) { // deep focus: big over-ear headphones
-      C("#222"); R(9, 1 + H, 14, 2); R(8, 2 + H, 2, 5); R(22, 2 + H, 2, 5);
-      C("#2a2a30"); R(7, 6 + H, 3, 6); R(22, 6 + H, 3, 6);
-      C(e.color || "#e5a02d"); R(8, 7 + H, 1, 4); R(23, 7 + H, 1, 4);
-    }
-  };
-
-  const headBack = () => {
-    if (scalp) {
-      C(skin); R(10, 1 + H, 12, 13); R(11, 0 + H, 10, 1);
-      C(skinLight); R(12, 2 + H, 4, 1); C(skinDark); R(10, 12 + H, 12, 2);
-      if (hs === "balding") { C(hair); R(9, 5 + H, 14, 9); C(hairDark); R(9, 12 + H, 14, 2); C(hairLight); R(11, 6 + H, 1, 4); }
-    } else {
-      C(hairBase); R(9, 1 + H, 14, 13); R(10, 0 + H, 12, 1);
-      if (!SHAVED.includes(hs)) { C(hairLight); R(12, 2 + H, 5, 1); }
-      C(shade(hairBase, -28)); R(9, 12 + H, 14, 2);
-    }
-    C(skin); R(14, 14 + H, 4, 3);
-    switch (hs) {
-      case "long": C(hair); R(8, 8 + H, 16, 17); C(hairDark); R(8, 23 + H, 16, 2); C(hairLight); R(11, 10 + H, 1, 9); break;
-      case "ponytail": C(hairDark); R(14, 10 + H, 4, 3); C(hair); R(13, 12 + H, 6, 15); C(hairDark); R(13, 25 + H, 6, 2); C(hairLight); R(14, 14 + H, 1, 8); break;
-      case "braid": C(hairDark); R(14, 10 + H, 4, 3); C(hair); R(13, 12 + H, 6, 16); C(hairDark); R(13, 15 + H, 6, 1); R(13, 19 + H, 6, 1); R(13, 23 + H, 6, 1); R(14, 27 + H, 4, 1); C(hairLight); R(14, 13 + H, 1, 2); R(17, 17 + H, 1, 2); R(14, 21 + H, 1, 2); R(17, 25 + H, 1, 2); break;
-      case "bun": C(hair); R(12, -4 + H, 8, 6); C(hairLight); R(14, -3 + H, 3, 1); break;
-      case "curly": C(hair); R(8, 4 + H, 1, 8); R(23, 4 + H, 1, 8); R(11, -1 + H, 3, 1); R(18, -1 + H, 3, 1); break;
-      case "mohawk": C(hair); R(14, -5 + H, 4, 17); C(hairLight); R(15, -4 + H, 1, 10); break;
-      case "spiky": C(hair); R(10, -2 + H, 2, 2); R(13, -3 + H, 3, 3); R(17, -3 + H, 3, 3); R(20, -2 + H, 2, 2); break;
-      case "afro": C(hair); R(8, -4 + H, 16, 1); R(7, -3 + H, 18, 1); R(6, -2 + H, 20, 15); R(7, 13 + H, 18, 1); C(hairDark); R(7, 12 + H, 18, 1); R(8, 13 + H, 16, 1); R(8, -1 + H, 1, 1); R(12, -2 + H, 1, 1); R(16, -3 + H, 1, 1); R(20, -2 + H, 1, 1); R(23, -1 + H, 1, 1); C(hairLight); R(10, -2 + H, 1, 1); R(14, -2 + H, 1, 1); R(18, -2 + H, 1, 1); R(22, -2 + H, 1, 1); break;
-      case "bob": C(hair); R(7, 4 + H, 18, 11); C(hairDark); R(7, 13 + H, 18, 2); C(hairLight); R(9, 6 + H, 1, 6); break;
-    }
-    hatBack();
-    if (F.topStyle === "hoodie" && F.hat !== "hood") { C(topDark); R(cx - 8, 12 + T, 16, 7); C(top); R(cx - 7, 13 + T, 14, 5); }
-    if (L.accessory === "headphones" || L.accessory === "headset") { C("#222"); R(9, 3 + H, 14, 2); R(8, 7 + H, 2, 5); R(22, 7 + H, 2, 5); }
-  };
-
   if (dir === "down") {
-    legsFront(); torsoFront(); armsFront(); headFront();
+    legsFront(); torsoFront(); PA.torso(k, "down");
+    // a hand that goes to the face has to be painted over it
+    const toFace = ["think", "drink", "sip", "yawn"].includes(o.anim) || (lauPose && (lk === "tear" || lk === "mouth"));
+    if (toFace) { PA.headFront(k); armsFront(); } else { armsFront(); PA.headFront(k); }
+    PA.held(k, "down");
   } else if (dir === "up") {
     legsFront();
+    b.part = PART.TORSO;
     C(top);
     if (fem) { R(tx, 16 + T, tw, 7); R(tx + 2, 23 + T, tw - 4, 3); R(tx + 1, 26 + T, tw - 2, 1); R(tx, 27 + T, tw, 2); }
     else R(tx, 16 + T, tw, 13);
@@ -3416,14 +3243,17 @@ function personShapes(b, ox, oy, e, o, mono) {
       C(topDark); R(tx, 22 + T, tw, 1);
     }
     if (F.topStyle !== "dress" && !suit) { C("#33303a"); R(tx, 28 + T, tw, 1); }
-    const swing = walking ? [0, 2, 0, -2][f] : 0;
-    arm(axL, 17 + T + swing, 7, true); arm(axR, 17 + T - swing, 7, true);
-    headBack();
+    PA.torso(k, "up");
+    b.part = PART.ARM;
+    PA.armsBack(k, walking ? [0, 2, 0, -2][f] : 0);
+    PA.headBack(k);
+    PA.held(k, "up");
   } else {
     // ---- side view, facing right ----
     const { sx, sw } = P;
     const step = walking ? [0, 2, 0, -2][f] : 0;
     const legB = 12, legF = 12 + lw - 2;
+    b.part = PART.LEGS;
     if (!sitting) {
       if (sitFree) {
         C(clothColor); R(sx, 29, sw + 2, 5); C(clothDark); R(sx, 33, sw + 2, 1);
@@ -3451,6 +3281,7 @@ function personShapes(b, ox, oy, e, o, mono) {
         shoe(legB - back - 1, 44 - back, lw + 1, true); shoe(legF + fwd - 1, 44 - fwd, lw + 2, true);
       }
     }
+    b.part = PART.TORSO;
     if (F.topStyle === "hoodie" && F.hat !== "hood") { C(topDark); R(sx - 4, 11 + H, 9, 7); }
     C(top);
     if (fem) { R(sx, 16 + T, sw, 7); R(sx + sw, 18 + T, 1, 4); R(sx + 1, 23 + T, sw - 2, 3); R(sx, 26 + T, sw, 3); }
@@ -3474,6 +3305,8 @@ function personShapes(b, ox, oy, e, o, mono) {
     }
     if (F.topStyle !== "dress" && !suit) { C("#33303a"); R(sx, 28 + T, sw, 1); }
     C(skin); R(14, 14 + H, 4, 3);
+    PA.torso(k, "right");
+    b.part = PART.ARM;
     const ax = sx + Math.floor((sw - aw) / 2);
     if (lauPose) {
       const fl = still ? 0 : Math.floor(lt / 110) % 2;
@@ -3499,107 +3332,12 @@ function personShapes(b, ox, oy, e, o, mono) {
     } else if (["cheer", "hop", "stretch", "clap", "clapsit"].includes(o.anim) || (o.anim === "chat" && o.talk)) {
       const w = Math.floor(o.t / 200) % 2;
       C(sleeveC); R(ax + 1, 8 + H, aw, 10); C(skin); R(ax + 1 + w, 4 + H, aw + 1, 4);
-    } else {
-      C(sleeveC); R(ax + step, 17 + T, aw, 7); if (suit) { C("#f7f7f7"); R(ax + step, 23 + T, aw, 1); } C(skin); R(ax + step, 24 + T, aw, 4);
-    }
-    C(skin);
-    if (L.fem) { R(12, 3 + H, 10, 9); R(13, 12 + H, 9, 2); R(15, 14 + H, 6, 1); } else { R(12, 3 + H, 10, 10); R(13, 13 + H, 8, 2); }
-    if (P.belly) { C(skin); R(22, 8 + H, 1, 6); R(12, 13 + H, 10, 2); }
-    if (scalp) {
-      C(skin); R(11, 1 + H, 11, 2); R(12, 0 + H, 9, 1); R(10, 3 + H, 2, 11);
-      C(skinLight); R(13, 1 + H, 3, 1);
-      if (hs === "balding") { C(hair); R(10, 3 + H, 4, 11); C(hairDark); R(10, 12 + H, 4, 2); }
-    } else {
-      C(hairBase); R(10, 1 + H, 13, 6); R(11, 0 + H, 10, 1); R(10, 7 + H, 4, 7);
-      if (!SHAVED.includes(hs)) { C(hairLight); R(12, 2 + H, 5, 1); }
-    }
-    hairSide(b, ox, oy + H, L, C, hs);
-    hatSide();
-    if (!blink) { C("#1c1a20"); R(17, 8 + H, 2, 3); if (L.fem) R(17, 7 + H, 3, 1); C(F.eyes); R(18, 9 + H, 1, 1); C("#fff"); R(17, 8 + H, 1, 1); } else if (lau) { C("#1c1a20"); R(17, 10 + H, 1, 1); R(18, 9 + H, 1, 1); R(19, 10 + H, 1, 1); } else { C("#1c1a20"); R(17, 10 + H, 2, 1); }
-    if (F.hat === "none") { C(hairDark); R(17, 6 + H, 3, 1); }
-    C(skinDark); R(22, 9 + H, 1, 2);
-    if (lau) {
-      const big = lau > 0.55 && (still || Math.floor(lt / 110) % 3 !== 2);
-      C("#4a1522"); R(lau > 0.55 ? 18 : 19, 12 + H, lau > 0.55 ? 4 : 3, big ? 3 : 2);
-      C("#ffffff"); R(lau > 0.55 ? 18 : 19, 12 + H, lau > 0.55 ? 4 : 3, 1);
-      if (big) { C("#e0607a"); R(19, 14 + H, 2, 1); }
-      if (lau > 0.5 && (still || Math.floor(lt / 260) % 4 === 1 || Math.floor(lt / 260) % 4 === 2)) { C("#8fd3ff"); R(17, 11 + H + (still ? 0 : Math.floor(lt / 260) % 4 - 1), 1, 2); }
-    } else if (o.talk && Math.floor((o.t + (o.seed || 0)) / 140) % 2) { C("#4a1522"); R(19, 12 + H, 2, 2); }
-    else if (L.fem) { C("#d4607a"); R(19, 12 + H, 2, 1); } else { C(skinDark); R(19, 12 + H, 2, 1); }
-    C(L.fem ? "#f0a0a8" : "#eaa5a0"); R(16, 11 + H, 1, 1);
-    beardSide();
-    if (F.glasses === "square") { C("#6b7482"); R(16, 11 + H, 4, 1); R(20, 8 + H, 1, 3); R(14, 8 + H, 3, 1); }
-    if (F.glasses === "round") { C("#3a3f4a"); R(16, 7 + H, 4, 1); R(16, 11 + H, 4, 1); R(20, 8 + H, 1, 3); R(14, 8 + H, 2, 1); }
-    if (F.glasses === "sun") { C("#1c1a20"); R(16, 8 + H, 5, 3); R(14, 8 + H, 2, 1); }
-    if (L.accessory === "headphones") { C("#222"); R(10, 3 + H, 13, 2); R(10, 7 + H, 4, 6); C("#444"); R(11, 8 + H, 2, 4); }
-    if (L.accessory === "headset") { C("#222"); R(10, 3 + H, 13, 2); R(10, 7 + H, 3, 5); R(13, 12 + H, 4, 1); R(17, 13 + H, 5, 2); }
-  }
-  if (flip) b.restore();
-}
-
-// Style-specific hair on top of the base cap (front view). `hs` is the normalized style.
-function hairFront(b, ox, hy, L, C, hs) {
-  const R = (x, y, w, h) => b.fillRect(ox + x, hy + y, w, h);
-  const h = L.hair, hl = shade(h, 40), hd = shade(h, -28);
-  C(h);
-  switch (hs) {
-    case "long":
-      R(7, 5, 4, 19); R(21, 5, 4, 19); R(10, 6, 3, 2); R(19, 6, 3, 2);
-      C(hd); R(7, 22, 4, 2); R(21, 22, 4, 2);
-      C(hl); R(8, 8, 1, 6); R(22, 9, 1, 5);
-      break;
-    case "bun": R(12, -4, 8, 6); R(11, 6, 4, 2); R(19, 6, 3, 1); C(hl); R(14, -3, 3, 1); R(11, 2, 1, 3); break;
-    case "ponytail": case "braid": R(10, 6, 5, 2); R(18, 6, 4, 1); C(hl); R(12, 2, 4, 1); R(11, 3, 1, 3); C(shade(h, -22)); R(17, 2, 1, 5); break;
-    case "curly": R(8, 4, 1, 8); R(23, 4, 1, 8); R(11, -1, 3, 1); R(18, -1, 3, 1); R(15, -1, 2, 1); break;
-    case "bald": case "balding": case "buzz": break;
-    case "mohawk": R(14, -5, 4, 12); C(hl); R(15, -4, 1, 9); break;
-    case "spiky": R(10, 6, 5, 2); R(10, -2, 2, 2); R(13, -3, 3, 3); R(17, -3, 3, 3); R(20, -2, 2, 2); C(hl); R(14, -2, 1, 2); R(18, -2, 1, 2); break;
-    case "afro":
-      R(8, -4, 16, 1); R(7, -3, 18, 1); R(6, -2, 20, 8); R(6, 6, 3, 4); R(23, 6, 3, 4); R(7, 10, 1, 1); R(24, 10, 1, 1);
-      C(hd); R(7, 9, 2, 1); R(23, 9, 2, 1); R(8, -1, 1, 1); R(12, -2, 1, 1); R(16, -3, 1, 1); R(20, -2, 1, 1); R(23, -1, 1, 1); R(7, 3, 1, 1); R(24, 3, 1, 1);
-      C(hl); R(10, -2, 1, 1); R(14, -2, 1, 1); R(18, -2, 1, 1); R(22, -2, 1, 1); R(9, 1, 1, 1); R(22, 1, 1, 1);
-      break;
-    case "bob": R(7, 4, 3, 11); R(22, 4, 3, 11); R(10, 6, 4, 2); R(18, 6, 4, 1); C(hd); R(7, 13, 3, 2); R(22, 13, 3, 2); C(hl); R(8, 6, 1, 5); R(23, 6, 1, 5); break;
-    case "sidepart": R(9, 6, 8, 2); R(17, 6, 3, 1); C(hd); R(19, 1, 1, 6); C(hl); R(11, 2, 5, 1); break;
-    default: R(10, 6, 5, 2); C(shade(h, -22)); R(16, 2, 1, 5);
-  }
-}
-
-function hairSide(b, ox, hy, L, C, hs) {
-  const R = (x, y, w, h) => b.fillRect(ox + x, hy + y, w, h);
-  const h = L.hair, hl = shade(h, 40), hd = shade(h, -28);
-  C(h);
-  switch (hs) {
-    case "long": R(7, 5, 7, 19); C(hd); R(7, 22, 7, 2); C(hl); R(9, 8, 1, 7); break;
-    case "bun": R(7, -3, 8, 7); C(hl); R(9, -2, 3, 1); break;
-    case "ponytail": R(5, 7, 6, 14); R(8, 4, 5, 4); C(hd); R(5, 12, 6, 2); C(hl); R(7, 8, 1, 6); break;
-    case "braid": R(8, 4, 5, 4); R(6, 8, 5, 18); C(hd); R(6, 11, 5, 1); R(6, 15, 5, 1); R(6, 19, 5, 1); R(6, 23, 5, 1); R(7, 26, 3, 1); C(hl); R(7, 9, 1, 1); R(9, 13, 1, 1); R(7, 17, 1, 1); R(9, 21, 1, 1); break;
-    case "curly": R(8, 4, 2, 9); R(12, -1, 3, 1); R(17, -1, 3, 1); break;
-    case "bald": case "balding": case "buzz": break;
-    case "mohawk": R(10, -5, 11, 6); R(9, 0, 3, 4); C(hl); R(12, -4, 7, 1); break;
-    case "spiky": R(10, 6, 7, 2); R(11, -2, 2, 2); R(14, -3, 3, 3); R(18, -3, 3, 3); R(21, -2, 1, 2); C(hl); R(15, -2, 1, 2); break;
-    case "afro":
-      R(9, -4, 15, 1); R(8, -3, 17, 1); R(7, -2, 19, 8); R(7, 6, 3, 4); R(8, 10, 2, 1);
-      C(hd); R(8, 9, 2, 1); R(9, -1, 1, 1); R(13, -2, 1, 1); R(17, -3, 1, 1); R(21, -2, 1, 1); R(24, -1, 1, 1); R(8, 3, 1, 1);
-      C(hl); R(11, -2, 1, 1); R(15, -2, 1, 1); R(19, -2, 1, 1); R(23, -2, 1, 1);
-      break;
-    case "bob": R(7, 4, 7, 11); R(14, 6, 7, 2); C(hd); R(7, 13, 7, 2); C(hl); R(9, 6, 1, 6); break;
-    case "sidepart": R(10, 6, 8, 2); R(17, 6, 4, 1); break;
-    default: R(10, 6, 7, 2);
-  }
-}
-
-function accessoryFront(b, ox, hy, L, C) {
-  const R = (x, y, w, h) => b.fillRect(ox + x, hy + y, w, h);
-  switch (L.accessory) {
-    case "headphones":
-      C("#222"); R(9, 2, 14, 2); R(8, 7, 2, 6); R(22, 7, 2, 6);
-      C("#444"); R(8, 8, 1, 4); R(23, 8, 1, 4);
-      break;
-    case "headset":
-      C("#222"); R(9, 2, 14, 2); R(22, 7, 2, 5); R(21, 12, 1, 1); R(18, 13, 4, 1);
-      C("#555"); R(19, 13, 2, 1);
-      break;
+    } else if (o.anim === "type") {
+      const tap = Math.floor(o.t / 160) % 2;
+      C(sleeveC); R(ax, 17 + T, aw, 6); R(ax + 1, 21 + T + tap, 7, 3); C(skin); R(ax + 8, 21 + T + tap, 3, 3);
+    } else arm(ax + step, 17 + T, 7, true);
+    PA.headSide(k);
+    PA.held(k, "right");
   }
 }
 
@@ -3630,8 +3368,8 @@ function lum(hex) {
 // so the result is kept per look (a changed look is a new key); the oldest entries go once the cache is full.
 const portraitCache = new Map();
 function portraitOf(e, scale = 3, full = false, dir = "down", anim = "stand", frame = 0) {
-  const emp = { look: e.look || { skin: "#f1c9a5", hair: "#3b2a20", hairStyle: "short", top: e.color, bottom: "#2f3548" }, color: e.color || (e.look && e.look.top) || "#61afef", seed: 0 };
-  const key = JSON.stringify([emp.look, emp.color, scale, full, dir, anim, frame]);
+  const emp = { role: e.role, look: e.look || { skin: "#f1c9a5", hair: "#3b2a20", hairStyle: "short", top: e.color, bottom: "#2f3548" }, color: e.color || (e.look && e.look.top) || "#61afef", seed: 0 };
+  const key = JSON.stringify([emp.look, emp.color, emp.role, scale, full, dir, anim, frame]);
   const hit = portraitCache.get(key);
   if (hit) return hit;
   const url = drawPortrait(emp, scale, full, dir, anim, frame);
@@ -3647,7 +3385,7 @@ function drawPortrait(emp, scale, full, dir, anim, frame) {
   g.imageSmoothingEnabled = false;
   const tmp = document.createElement("canvas");
   tmp.width = w; tmp.height = h;
-  drawPerson(tmp.getContext("2d"), 1, 5, emp, { dir, anim, frame, t: 5000 });
+  drawPerson(tmp.getContext("2d"), 1, 5, emp, { dir, anim, frame, t: 5000, bust: !full });
   g.drawImage(tmp, 0, 0, c.width, c.height);
   return c.toDataURL();
 }

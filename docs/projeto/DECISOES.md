@@ -48,3 +48,16 @@ Uma linha por decisão, com data e motivo.
 | 2026-12-23 | Pedido de permissão mostra o comando inteiro, com caracteres invisíveis escritos por extenso | A 021 mostrou que o dono aprovava sem ver o que ia rodar |
 | 2026-12-23 | Comando de teste do dono, ao abrir com `--dir`, só pela variável `PIXEL_OFFICE_TEST_COMMAND` | Nesse modo o `config.json` fica na pasta em que os agentes escrevem |
 | 2026-12-23 | Visitante mostra o título da sessão e a descrição curta do subagente | Autorizado pelo dono: sem isso ele não sabia em que cada agente trabalha. Substitui a decisão de 22/12. Só na tela: nada é gravado nem registrado |
+
+## Entrega 4 (pedido do dono em 2026-12-23; resultado ainda sem aprovação dele e sem commit)
+
+| Data | Decisão | Motivo |
+|---|---|---|
+| 2026-12-23 | Projeto: dentro de um repositório git, o repositório; fora dele, cada conversa, e só se juntam as de mesma pasta e mesmo título. Pasta pessoal e raiz do disco nunca contam como repositório | Duas conversas na mesma pasta podem ser projetos diferentes; duas no mesmo repositório são o mesmo |
+| 2026-12-23 | Responsável é a sessão interativa mais antiga do projeto. Projeto só com segundo plano mostra a sessão, sem responsável | Nada de personagem inventado |
+| 2026-12-23 | Sessão de segundo plano sem processo aberto vai para o arquivo "em segundo plano", sem sala nem alarme | Sessões antigas bloqueadas chamariam o dono para sempre |
+| 2026-12-23 | Andar dos projetos em cena própria (`web/projects.js`), com abas; `web/visitors.js` removido | Cabe qualquer quantidade sem mexer no escritório, e ninguém aparece duas vezes |
+| 2026-12-23 | O dono é representação: fica à mesa, sem digitar. Nome em `ownerName`, vazio por padrão | A cena só mostra atividade real |
+| 2026-12-23 | A notificação do Windows traz a pasta, não o nome do projeto | O nome do projeto pode ser o título da conversa, e o Windows guarda notificações |
+| 2026-12-23 | Dar ordens a sessões do Claude Code pelo escritório ficou fora | Só investigado; ver o relatório da entrega |
+| 2026-12-23 | Conversa renomeada fora de git mantém a sala | A sala trocava de lugar e de cor quando o título mudava. Corrigido antes de o líder pedir para deixar como limite; ele decide se fica |

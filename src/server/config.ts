@@ -32,8 +32,17 @@ export interface OfficeSettings {
   compactAtTokens: number; // a conversation is summarized in place once its context passes this size (0 = the model's own limit)
   taskSessions: boolean;   // every board task runs in a clean session of its own instead of the employee's ever-growing chat
   visitors: boolean;       // agents working in Claude Code outside the office are shown as visitors
+  ownerName: string;       // whose office it is, shown on the screen ("" = not said)
   multiOffice: boolean;
   offices: OfficeDef[];
+}
+
+export const OWNER_MAX = 40;
+// One line of up to 40 characters with no control or text-direction characters; "" erases. undefined = refused.
+export function ownerNameOf(v: unknown): string | undefined {
+  if (typeof v !== "string" || /[\p{Cc}\p{Bidi_Control}\u2028\u2029]/u.test(v)) return undefined;
+  const name = v.trim();
+  return Array.from(name).length <= OWNER_MAX ? name : undefined;
 }
 
 export const CONFIG_DIR = ".pixel-office";
@@ -162,6 +171,7 @@ export function loadSettings(R: Root): OfficeSettings {
     compactAtTokens: ((n) => (n > 0 ? Math.max(100000, n) : 0))(Number(process.env.PIXEL_OFFICE_COMPACT_AT ?? merged.compactAtTokens ?? 190000) || 0),
     taskSessions: merged.taskSessions !== false,
     visitors: merged.visitors !== false,
+    ownerName: ownerNameOf(merged.ownerName) ?? "",
     multiOffice,
     offices,
   };

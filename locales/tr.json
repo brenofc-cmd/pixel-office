@@ -147,6 +147,7 @@
     "settings": {
       "invalid": "{key} açık ya da kapalı (true/false) olmalı",
       "compact": "Özet boyutu 0 ya da 100 ile 1000 bin token arasında olmalı",
+      "owner": "Ad en fazla 40 karakterlik tek bir satır olmalı",
       "refresh": "Tazeleme aralığı 1 ile 168 saat arasında olmalı",
       "nothing": "Değişecek bir şey yok"
     },
@@ -556,27 +557,50 @@
     "sick": "hasta"
   },
   "ui": {
-    "visitors": {
-      "session": "Claude Code oturumu",
-      "sub": "alt ajan",
+    "projects": {
       "task": "Görev: {task}",
       "tab": "{n} ajan bekliyor",
       "tab_one": "{n} ajan bekliyor",
       "notifyTitle": "Bir Claude Code ajanı seni bekliyor",
+      "folder": "Klasör: {name}",
+      "stopped": "duruyor, açık işlem yok",
       "subOf": "{name} oturumunun alt ajanı",
       "project": "Proje: {name}",
       "stateSince": "{time} itibarıyla {state}",
-      "minutes": "{n} dk",
-      "hours": "{n} sa",
-      "more": "+{n} ziyaretçi",
-      "more_one": "+{n} ziyaretçi",
-      "hiddenTitle": "{n} ziyaretçi daha",
-      "hiddenTitle_one": "{n} ziyaretçi daha",
+      "more": "+{n} ajan",
+      "more_one": "+{n} ajan",
+      "hiddenTitle": "{n} ajan daha",
+      "hiddenTitle_one": "{n} ajan daha",
       "close": "Kapat",
       "state": {
         "working": "çalışıyor",
         "waiting": "seni bekliyor",
         "idle": "boşta"
+      },
+      "minutes": "{n} dk",
+      "hours": "{n} sa",
+      "floors": "Katlar",
+      "tabProjects": "Projeler",
+      "tabOffice": "Ofis",
+      "waitingCount": "{n} seni bekliyor",
+      "waitingCount_one": "{n} seni bekliyor",
+      "lead": "sorumlu",
+      "session": "oturum",
+      "leadSession": "Projenin sorumlusu (Claude Code oturumu)",
+      "otherSession": "Başka bir Claude Code oturumu",
+      "ownerNeutral": "Senin odan",
+      "ownerRoom": "ana oda",
+      "parked": "arka planda ({n})",
+      "empty": "Henüz kimse yok. Bir proje klasöründe Claude Code aç; bu katta ona bir oda açılır.",
+      "off": "Claude Code ajanlarının okunması kapalı. Projelerini burada görmek için Ayarlar'dan (⚙) aç.",
+      "unavailable": "Claude Code okunamadı. claude komutunun terminalinde çalıştığını kontrol et.",
+      "board": {
+        "projects": "proje",
+        "projects_one": "proje",
+        "working": "çalışıyor",
+        "working_one": "çalışıyor",
+        "waiting": "seni bekliyor",
+        "waiting_one": "seni bekliyor"
       }
     },
     "objective": {
@@ -4978,6 +5002,8 @@
       "sicknessHint": "Boştaki bir çalışan arada bir 3–5 dakika kanepede dinlenir. Sadece eğlence, hiçbir maliyeti yok. Kapalıyken kimse hastalanmaz.",
       "visitors": "Claude Code ajanlarımı göster",
       "visitorsHint": "Ofis dışında Claude Code'da çalıştırdığın ajanlar burada ziyaretçi olarak görünür.",
+      "owner": "Adın",
+      "ownerHint": "Bu ofis kimin. Ad gösterilmesin istiyorsan boş bırak.",
       "envLocked": "{name} ortam değişkeniyle ayarlanmış; oradan değiştir.",
       "officesHint": "Her ofisin kendi çalışanları, panosu, maliyetleri ve çalışma klasörü vardır.",
       "officeOf": "{name} ayarları",

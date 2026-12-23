@@ -147,6 +147,7 @@
     "settings": {
       "invalid": "{key} must be true or false",
       "compact": "The summary size must be 0 or between 100 and 1000 thousand tokens",
+      "owner": "The name must be a single line of up to 40 characters",
       "refresh": "The refresh interval must be between 1 and 168 hours",
       "nothing": "Nothing to change"
     },
@@ -556,27 +557,50 @@
     "sick": "sick"
   },
   "ui": {
-    "visitors": {
-      "session": "Claude Code session",
-      "sub": "sub-agent",
+    "projects": {
       "task": "Task: {task}",
       "tab": "{n} agents waiting",
       "tab_one": "{n} agent waiting",
       "notifyTitle": "A Claude Code agent needs you",
+      "folder": "Folder: {name}",
+      "stopped": "stopped, no process open",
       "subOf": "Sub-agent of {name}",
       "project": "Project: {name}",
       "stateSince": "{state} since {time}",
-      "minutes": "{n} min",
-      "hours": "{n} h",
-      "more": "+{n} visitors",
-      "more_one": "+{n} visitor",
-      "hiddenTitle": "{n} more visitors",
-      "hiddenTitle_one": "{n} more visitor",
+      "more": "+{n} more",
+      "more_one": "+{n} more",
+      "hiddenTitle": "{n} more agents",
+      "hiddenTitle_one": "{n} more agent",
       "close": "Close",
       "state": {
         "working": "working",
         "waiting": "needs you",
         "idle": "idle"
+      },
+      "minutes": "{n} min",
+      "hours": "{n} h",
+      "floors": "Floors",
+      "tabProjects": "Projects",
+      "tabOffice": "Office",
+      "waitingCount": "{n} waiting for you",
+      "waitingCount_one": "{n} waiting for you",
+      "lead": "lead",
+      "session": "session",
+      "leadSession": "Leads the project (Claude Code session)",
+      "otherSession": "Another Claude Code session",
+      "ownerNeutral": "Your room",
+      "ownerRoom": "head office",
+      "parked": "in the background ({n})",
+      "empty": "Nobody here yet. Open Claude Code in a project folder and it gets a room on this floor.",
+      "off": "Reading your Claude Code agents is switched off. Turn it on in Settings (⚙) to see your projects here.",
+      "unavailable": "Claude Code could not be read. Check that the claude command works in your terminal.",
+      "board": {
+        "projects": "projects",
+        "projects_one": "project",
+        "working": "working",
+        "working_one": "working",
+        "waiting": "need you",
+        "waiting_one": "needs you"
       }
     },
     "objective": {
@@ -5033,6 +5057,8 @@
       "sicknessHint": "An idle employee sometimes rests on the sofa for 3–5 minutes. Just for fun, it costs nothing. Off: nobody gets ill.",
       "visitors": "Show my Claude Code agents",
       "visitorsHint": "Agents you run in Claude Code outside the office appear here as visitors.",
+      "owner": "Your name",
+      "ownerHint": "Whose office this is. Leave empty to show no name.",
       "envLocked": "Set by the environment variable {name}; change it there.",
       "officesHint": "Each office has its own employees, board, costs and working folder.",
       "officeOf": "Settings of {name}",

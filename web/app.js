@@ -1,5 +1,6 @@
 const office = new Office($("office"), $("labels"));
 office.start();
+const projects = new ProjectsFloor(office);
 setTabTitle();
 
 const params = new URLSearchParams(location.search);
@@ -131,13 +132,15 @@ function handle(m) {
     for (const o of m.offices) { if (o.costs) state.offices.get(o.id).costs = o.costs; if (o.progress) state.offices.get(o.id).progress = o.progress; state.offices.get(o.id).layout = o.layout ?? null; }
     state.inited = true;
     showOffice(state.office, true);
-    office.visitors?.set(m.visitors?.list);
+    projects.setOwner(m.owner);
+    projects.set(m.visitors);
     visitorsWaiting(m.visitors?.list, false); // the list may still be empty after a server restart: forget nobody
     const open = params.get("open");
     if (open && cur().employees.has(open) && !state.selected) { openChat(open); history.replaceState(null, "", `/?office=${encodeURIComponent(state.office)}`); }
     return;
   }
-  if (m.type === "visitors") { office.visitors?.set(m.list); visitorsWaiting(m.list, true); return; }
+  if (m.type === "visitors") { projects.set(m); visitorsWaiting(m.list, true); return; }
+  if (m.type === "owner") { projects.setOwner(m.owner); return; }
   if (m.type === "offices") {
     PO.multiOffice = m.multiOffice;
     const seen = new Set();
@@ -711,19 +714,20 @@ function notify(e, officeId, title, body) {
   } catch {}
 }
 
-// A visitor waiting for the owner counts in the tab title and is announced once per wait, if the page is in the background then.
-// Only the project goes into the notification: the system keeps notifications, so no name or task.
+// An agent from outside the office waiting for the owner counts in the tab title and is announced once per wait, if the page is in the background then.
+// Only the folder's name goes into the notification: the system keeps notifications, and a project's name may be the
+// conversation's title.
 const visitorWaits = new Set();
 function visitorsWaiting(list, prune) {
-  const waiting = (Array.isArray(list) ? list : []).filter((v) => v.state === "waiting");
-  setTabTitle({ prefix: waiting.length ? t("ui.visitors.tab", { n: waiting.length }) : "" });
+  const waiting = (Array.isArray(list) ? list : []).filter((v) => v.state === "waiting" && !v.parked);
+  setTabTitle({ prefix: waiting.length ? t("ui.projects.tab", { n: waiting.length }) : "" });
   if (prune) for (const id of [...visitorWaits]) if (!waiting.some((v) => v.id === id)) visitorWaits.delete(id);
   for (const v of waiting) {
     if (visitorWaits.has(v.id)) continue;
     visitorWaits.add(v.id);
     if (!document.hidden || !notifyOn()) continue;
     try {
-      const n = new Notification(t("ui.visitors.notifyTitle"), { body: t("ui.visitors.project", { name: v.project || "?" }), tag: `visitor:${v.id}` });
+      const n = new Notification(t("ui.projects.notifyTitle"), { body: t("ui.projects.folder", { name: v.name || "?" }), tag: `visitor:${v.id}` });
       n.onclick = () => { window.focus(); n.close(); };
     } catch {}
   }

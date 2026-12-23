@@ -9,7 +9,7 @@ import { Store } from "./store.js";
 import { Meeting } from "./meeting.js";
 import { Board, TASK_STATUSES, IDEA_STATUSES, type TaskStatus, type Task, type IdeaStatus, type Effort } from "./board.js";
 import { expandHome, ensureWorktree, loadEmployees, loadEmployee, listSkills, listProjectSkills, writeAgentFile, createEmployeeDir, archiveEmployeeDir, writeSkill, readSkill, deleteSkill, syncClaudeAgents } from "./agents.js";
-import { loadSettings, ensureProjectIgnores, configPath, readRawConfig, writeRawConfig, officeDefFromRaw, officeIdOf, absPath, displayPath, rootFromEnv, initRoot, PKG_ROOT, THEMES, type OfficeDef, type Theme } from "./config.js";
+import { loadSettings, ensureProjectIgnores, configPath, readRawConfig, writeRawConfig, officeDefFromRaw, officeIdOf, absPath, displayPath, rootFromEnv, initRoot, PKG_ROOT, THEMES, ownerNameOf, type OfficeDef, type Theme } from "./config.js";
 import { loadLocale, availableLocales, detectLocale, Translator } from "./i18n.js";
 import { initRuntime, t } from "./runtime.js";
 import crypto from "node:crypto";
@@ -766,12 +766,12 @@ app.put("/api/locale", async (req, res) => {
 // ---- settings panel: the global switches of config.json, read and changed from the UI ----
 // Only this whitelist can be changed here; port, host and the data folder are shown read-only (they need a restart).
 const PKG_VERSION = (() => { try { return String(JSON.parse(fs.readFileSync(path.join(PKG_ROOT, "package.json"), "utf8")).version ?? ""); } catch { return ""; } })();
-const SETTING_KEYS = ["sickness", "compactAtTokens", "taskSessions", "refreshHours", "syncClaudeAgents", "visitors"] as const;
+const SETTING_KEYS = ["sickness", "compactAtTokens", "taskSessions", "refreshHours", "syncClaudeAgents", "visitors", "ownerName"] as const;
 const settingsPayload = async () => ({
   locale: locale.code, locales: availableLocales(),
   sickness: settings.sickness, compactAtTokens: settings.compactAtTokens, taskSessions: settings.taskSessions,
   refreshHours: settings.refreshHours, syncClaudeAgents: settings.syncClaudeAgents, multiOffice: settings.multiOffice,
-  visitors: settings.visitors,
+  visitors: settings.visitors, ownerName: settings.ownerName,
   // an environment variable wins over config.json: the panel shows those switches locked
   envLocked: { sickness: process.env.PIXEL_OFFICE_SICKNESS === "0", compactAtTokens: process.env.PIXEL_OFFICE_COMPACT_AT !== undefined },
   server: {
@@ -824,10 +824,15 @@ app.put("/api/prices", (req, res) => {
 app.get("/api/settings", async (_req, res) => res.json(await settingsPayload()));
 app.put("/api/settings", async (req, res) => {
   const b = (req.body ?? {}) as Record<string, unknown>;
-  const next: Partial<Record<(typeof SETTING_KEYS)[number], boolean | number>> = {};
+  const next: Partial<Record<(typeof SETTING_KEYS)[number], boolean | number | string>> = {};
   for (const k of ["sickness", "taskSessions", "syncClaudeAgents", "visitors"] as const) if (b[k] !== undefined) {
     if (typeof b[k] !== "boolean") return res.status(400).json({ error: t("server.settings.invalid", { key: k }) });
     next[k] = b[k];
+  }
+  if (b.ownerName !== undefined) {
+    const name = ownerNameOf(b.ownerName);
+    if (name === undefined) return res.status(400).json({ error: t("server.settings.owner") });
+    next.ownerName = name;
   }
   if (b.compactAtTokens !== undefined) {
     const n = Math.round(Number(b.compactAtTokens));
@@ -863,6 +868,10 @@ app.put("/api/settings", async (req, res) => {
   if (next.visitors !== undefined) {
     settings.visitors = next.visitors as boolean;
     visitors.poke();
+  }
+  if (next.ownerName !== undefined && next.ownerName !== settings.ownerName) {
+    settings.ownerName = next.ownerName as string;
+    broadcast({ type: "owner", owner: settings.ownerName });
   }
   res.json(await settingsPayload());
 });
@@ -1766,7 +1775,7 @@ function startMeeting(o: OfficeRt, topic: string, ids: string[], interruptBusy: 
 
 wss.on("connection", (ws) => {
   ws.on("error", (err) => logError("websocket client", err));
-  ws.send(JSON.stringify({ type: "init", quota: getQuota(), visitors: visitors.current(), offices: [...offices.values()].map((o) => ({ ...officeInfo(o), employees: roster(o), meeting: o.meeting?.state() ?? null, board: boardPayload(o), costs: costsBrief(o), progress: o.progress.state(), layout: o.layout.doc, lastSeen: o.store.getMeta<number>("_office", "lastSeen") ?? 0 })) }));
+  ws.send(JSON.stringify({ type: "init", quota: getQuota(), visitors: visitors.current(), owner: settings.ownerName, offices: [...offices.values()].map((o) => ({ ...officeInfo(o), employees: roster(o), meeting: o.meeting?.state() ?? null, board: boardPayload(o), costs: costsBrief(o), progress: o.progress.state(), layout: o.layout.doc, lastSeen: o.store.getMeta<number>("_office", "lastSeen") ?? 0 })) }));
   visitors.poke();
   ws.on("message", async (raw) => {
     let msg: ClientMessage;

@@ -62,7 +62,7 @@ const read = createVisitorReader();
 answers([session("busy1", "busy")]);
 const first = await read();
 noSecret(first);
-assert.deepEqual(first, { reason: null, list: [{ id: "busy1", kind: "session", name: "busy1-dir", project: "busy1-dir", state: "working", since: 0 }] }); // first read: how long is unknown
+assert.deepEqual(first, { reason: null, list: [{ id: "busy1", kind: "session", name: "busy1-dir", project: "busy1-dir", projectId: first.list[0]?.projectId, lead: true, state: "working", since: 0 }] }); // first read: how long is unknown
 assert.equal(fs.readFileSync(calls, "utf8").trim(), "agents --json");
 answers([session("nodir", "idle", { cwd: undefined })]);
 const [nodir] = (await read()).list;
@@ -88,7 +88,7 @@ assert.deepEqual(snap.list.map((v) => [v.id, v.state]), [
   ["idle1", "idle"], ["odd1", "idle"], ["wait1", "waiting"],
 ]);
 const live = by("busy1/agent-live");
-assert.deepEqual({ ...live, since: 0 }, { id: "busy1/agent-live", kind: "subagent", parentId: "busy1", name: "dev-x", project: "busy1-dir", state: "working", since: 0 });
+assert.deepEqual({ ...live, since: 0 }, { id: "busy1/agent-live", kind: "subagent", parentId: "busy1", name: "dev-x", project: "busy1-dir", projectId: by("busy1").projectId, state: "working", since: 0 });
 assert.ok(Date.now() - live.since < 60_000);
 assert.equal(by("busy1/agent-nolog").name.length, 40);
 noSecret(snap);
@@ -136,6 +136,92 @@ answers([session("busy1", "busy", { name: "Outra tarefa" })]);
 snap = await tasks();
 assert.equal(by("busy1").task, "Outra tarefa");
 assert.equal(by("busy1").since, taskSince);
+
+// ---- projects: the repository, or the conversation ----
+const work = path.join(base, "trabalho"), fakeHome = path.join(base, "casa");
+const repo = path.join(work, "loja"), sub = path.join(repo, "src", "telas"), loose = path.join(work, "solta"), inHome = path.join(fakeHome, "rascunhos");
+for (const d of [path.join(repo, ".git"), sub, loose, inHome, path.join(fakeHome, ".git")]) fs.mkdirSync(d, { recursive: true });
+const realHome = { HOME: process.env.HOME, USERPROFILE: process.env.USERPROFILE };
+process.env.HOME = process.env.USERPROFILE = fakeHome;
+const at = (id, cwd, extra = {}) => session(id, "idle", { cwd, name: undefined, kind: "interactive", ...extra });
+const projects = createVisitorReader();
+agent("novo", "agent-helper", {});
+agent("parado", "agent-ghost", {});
+answers([
+  at("velho", repo, { name: "Corrigir o carrinho", startedAt: started - 1000 }),
+  at("novo", sub, { name: "Desenhar telas" }),
+  at("solto1", loose, { name: "Pesquisar preços" }),
+  at("solto2", loose, { name: "Pesquisar preços" }),
+  at("solto3", loose, { name: "Escrever carta" }),
+  at("semtit1", loose, { name: "solta-0a" }),
+  at("semtit2", loose),
+  at("casa1", inHome, { name: "Planilha" }),
+  at("casa2", inHome, { name: "Receitas" }),
+  at("casa3", fakeHome, { name: "Fotos" }),
+  at("fundo", repo, { kind: "background", status: undefined, state: "blocked", startedAt: 1 }),
+  at("rodando", loose, { name: "Gerar índice", kind: "background", status: undefined, state: "running" }),
+  at("outro", loose, { name: "Outro índice", kind: "background", status: undefined, state: "done" }),
+  at("comstatus", loose, { name: "Com status", kind: "background", status: "busy", state: "blocked" }),
+  at("parado", repo, { kind: "background", pid: undefined, status: undefined, state: "working", startedAt: 1 }),
+]);
+snap = await projects();
+assert.equal(by("velho").projectId, by("novo").projectId, "same repository, different titles");
+assert.equal(by("fundo").projectId, by("velho").projectId);
+for (const id of ["velho", "novo", "fundo"]) assert.equal(by(id).project, "loja");
+assert.equal(by("novo").name, "telas"); // the session's name keeps its rule
+assert.equal(by("novo/agent-helper").projectId, by("novo").projectId);
+assert.equal(by("novo/agent-helper").project, "loja");
+assert.ok(!("lead" in by("novo/agent-helper")));
+assert.equal(by("solto1").projectId, by("solto2").projectId, "same folder and title");
+const distinct = ["velho", "solto1", "solto3", "semtit1", "semtit2", "casa1", "casa2", "casa3"].map((id) => by(id).projectId);
+assert.equal(new Set(distinct).size, distinct.length, "conversations outside a repository were put together");
+assert.equal(by("solto3").project, "Escrever carta");
+assert.equal(by("semtit1").project, "solta"); // no title: the folder
+assert.equal(by("casa1").project, "Planilha"); // the home folder's .git does not count
+// the oldest interactive session leads; a background one never does
+assert.deepEqual(snap.list.filter((v) => v.lead).map((v) => v.id).sort(), ["casa1", "casa2", "casa3", "semtit1", "semtit2", "solto1", "solto3", "velho"]);
+assert.deepEqual(["fundo", "rodando", "outro", "comstatus"].map((id) => [by(id).state, by(id).parked]), [["waiting", undefined], ["working", undefined], ["idle", undefined], ["working", undefined]]);
+assert.deepEqual([by("parado").parked, by("parado").projectId, by("parado").lead, by("parado").state], [true, "", undefined, "working"]);
+assert.ok(!by("parado/agent-ghost"), "a subagent of a session with no process");
+for (const v of snap.list) assert.match(v.projectId, /^(p\d+)?$/);
+noSecret(snap);
+const sentText = JSON.stringify(snap);
+for (const leak of [base, "trabalho", "cwd", "pid\"", "waitingFor"]) assert.ok(!sentText.includes(JSON.stringify(leak).slice(1, -1)), `${leak} leaked`);
+// the leader leaves: another one takes over, in the same project
+const loja = by("velho").projectId;
+answers([at("novo", sub, { name: "Desenhar telas" }), at("igual-b", repo), at("igual-a", repo)]);
+snap = await projects();
+assert.equal(by("novo").projectId, loja);
+assert.deepEqual(snap.list.filter((v) => v.lead).map((v) => v.id), ["igual-a"], "same startedAt: the id decides");
+// renamed outside a repository: the same room, unless someone else is still in it
+const titled = (names) => answers(names.map((name, i) => at(`ren${i + 1}`, loose, { name })));
+const ids = async () => (await projects()).list.map((v) => v.projectId);
+titled(["Nome antigo"]);
+const [born] = await ids();
+titled(["Nome novo"]);
+assert.deepEqual(await ids(), [born], "a renamed conversation moved to another room");
+titled(["Nome novo", "Nome antigo"]); // the old title is free again: it is somebody else's project
+const [kept, other] = await ids();
+assert.equal(kept, born);
+assert.notEqual(other, born);
+titled(["Dupla", "Dupla"]);
+const [one, two] = await ids();
+assert.equal(one, two, "same folder and title");
+titled(["Dupla", "Sozinha"]);
+const [stays, leaves] = await ids();
+assert.equal(stays, one);
+assert.notEqual(leaves, one, "one of two renamed: they separate");
+titled(["Sozinha", "Sozinha"]);
+assert.deepEqual(await ids(), [leaves, leaves], "renamed to the other's title: they join");
+Object.assign(process.env, realHome);
+for (const [k, v] of Object.entries(realHome)) if (v === undefined) delete process.env[k];
+
+// ---- the owner's name: one line of up to 40 characters ----
+const { ownerNameOf } = await load("config.js");
+assert.equal(ownerNameOf("  Zélia Exemplo "), "Zélia Exemplo");
+assert.equal(ownerNameOf("   "), "");
+assert.equal(ownerNameOf("\u{1F600}".repeat(40)), "\u{1F600}".repeat(40));
+for (const bad of ["a".repeat(41), "a\nb", "a\tb", "a\u0007", "a\u202eb", "a\u2028b", 7, null]) assert.equal(ownerNameOf(bad), undefined, JSON.stringify(bad));
 
 // ---- the office's own employees are not visitors, nor their subagents ----
 answers([session("busy1", "waiting"), session("wait1", "waiting")]);

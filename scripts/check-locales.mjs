@@ -5,7 +5,7 @@ import path from "node:path";
 const dir = path.resolve(import.meta.dirname, "..", "locales");
 const PARTIAL = new Set(["pt.json"]);
 const REQUIRED = [
-  "ui.objective", "ui.board", "ui.chat", "ui.costs", "ui.strip", "ui.inbox", "ui.toast", "ui.legend", "ui.settings", "ui.visitors",
+  "ui.objective", "ui.board", "ui.chat", "ui.costs", "ui.strip", "ui.inbox", "ui.toast", "ui.legend", "ui.settings", "ui.projects",
   "ui.control", "ui.report", "ui.hire", "ui.profile", "ui.perms", "ui.models", "ui.efforts", "ui.presets", "ui.welcome", "ui.meeting",
   "ui.activity", "ui.events", "ui.away", "ui.notify", "ui.themes", "server.objective", "server.report", "server.halt", "server.proof", "status",
   "ui.title", "ui.brand", "ui.hireButton", "ui.offlineBanner", "ui.closedBanner",
