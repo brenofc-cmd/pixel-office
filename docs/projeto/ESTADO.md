@@ -2,42 +2,38 @@
 
 Primeiro arquivo lido e último escrito em toda sessão. Até 40 linhas.
 
-Atualizado em: 2026-12-22
+Atualizado em: 2026-12-23, 7:15
 
 ## Feito
 
-- Preparação: `CLAUDE.md`, `docs/projeto/`, equipe `dev-*` em `.claude/agents/` e `.claude/settings.json`.
-- Fork criado: `origin` é `brenofc-cmd/pixel-office` (público), `upstream` é o projeto original. Dependências instaladas.
-- Entrega 1, branch `entrega-1-abrir-o-dia`: 001 a 006 e 011. Provada com o Claude de verdade, pela API e pela tela (cerca de US$ 0,67).
-- Entrega 1B, branch `entrega-1b-agentes-claude-code`: 007 a 010 e 022. Provada com sessões reais (cerca de US$ 0,33).
+- Preparação: `CLAUDE.md`, `docs/projeto/`, equipe `dev-*` e `.claude/settings.json`. Fork: `origin` é público, `upstream` é o original.
+- Entrega 1, `entrega-1-abrir-o-dia`: 001 a 006 e 011. Provada com o Claude de verdade.
+- Entrega 1B, `entrega-1b-agentes-claude-code`: 007 a 010, 022 e 023. Provada com sessões reais.
+- Entrega 2, `entrega-2-sala-de-controle`: 012 a 015 aprovadas pelo `dev-qa` com o Claude simulado.
+- Entrega 3, `entrega-3-fechar-o-dia` (contém todas as outras): 017 a 020 aprovadas pelo `dev-qa`.
 
 ## Em andamento
 
-Cópias de trabalho: `git worktree list`. O que está sem commit nelas espera o `dev-qa`.
-
-- Entrega 2, cópia `e2`: 012 e 013 com commit. 014 em andamento. 015 feita na cópia `t015`. Conferir 014 e 015 juntas, depois 016.
-- Entrega 3: 017 (`t017`) e 018 (`t018`) em andamento, 019 (`t019`) feita. Conferir as três juntas, depois 021.
-- 020 (`t020`) parada: reprovada duas vezes, a segunda por 2 px em 1366 px. Correção conhecida (1.5em para 1.25em), espera o ok do dono.
-- Cópia para o dono usar: `C:\Users\brend\pixel-office-usar`. Atualizar a cada entrega aprovada.
+- 016 e 021: provas das entregas 2 e 3 com o Claude de verdade, na cópia `scratchpad/e3`. Teto de US$ 2 em cada uma.
 
 ## Próximo passo
 
-1. Entrega 2: 014 a 016. 2. Entrega 3: 017 a 021. Todas já escritas em `tarefas/`.
-- O dono aprovou em 2026-12-22 seguir sem parar entre as entregas e criar as tarefas das entregas 2 e 3 sem pedir ok.
-  Claude de verdade só na prova final de cada entrega, teto de US$ 2 em cada uma.
+1. Registrar as provas. 2. Atualizar `C:\Users\brend\pixel-office-usar`. 3. Atalho para o dono. 4. Orientação final.
 
 ## Como testar
 
-- As quatro verificações do `CLAUDE.md` e `npm run test:ui` (tela no Chrome já instalado, sem gastar).
-- Não há Python nesta máquina: scripts em Node.
+- As quatro verificações do `CLAUDE.md` e `npm run test:ui`. Claude simulado: `PIXEL_OFFICE_SDK_EXECUTABLE`, ver `scripts/test-control.mjs`.
+- Não há Python nesta máquina: scripts em Node. O computador suspende sozinho e para tudo.
 
 ## Falhas conhecidas
 
 - Turno cortado por reinício não entra em `costs.jsonl`: o gasto real fica um pouco acima do registrado.
-- Não verificado pela tela: enviar texto de Pedir ajuste, cancelar durante o planejamento, pausa e teto.
+- Modo manual: tarefa retida pelo teto perde a aprovação se o escritório reiniciar; precisa de Iniciar.
+- Passar de um para vários escritórios deixa `events.jsonl` e `costs.jsonl` na pasta antiga. Já era assim no projeto original.
+- Ao reabrir a tela, o estado antigo de um visitante aparece por cerca de 1 s.
 
 ## Pendente do dono
 
-- `npm audit` aponta 10 vulnerabilidades em dependências do projeto original (1 crítica, 4 altas, 5 moderadas), todas com
-  correção disponível. Se atingem o nosso uso local: não verificado. Corrigir muda o `package-lock.json` e pede ok.
+- `npm audit`: 10 vulnerabilidades (1 crítica, 4 altas, 5 moderadas) em dependências do projeto original. Corrigir pede ok.
 - Nada foi enviado ao GitHub: as branches só existem nesta máquina. Push pede ok.
+- Prova por teste no relatório: opcional, o dono informa o comando.
