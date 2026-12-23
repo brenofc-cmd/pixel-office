@@ -19,7 +19,7 @@ Tarefas: 001 a 006 em [tarefas/](tarefas/).
 - O escritório mostra as sessões do Claude Code abertas neste computador e os subagentes delas, cada um como personagem visitante
 - Cada um mostra nome, projeto e estado: trabalhando, esperando o dono, parado. Quem termina vai embora
 - Só acompanha: não envia mensagem, não aprova, não interrompe, não gasta cota
-- O conteúdo das conversas nunca é lido para a tela, gravado nem registrado
+- O conteúdo das conversas nunca é lido para a tela, gravado nem registrado. Exceção autorizada pelo dono em 2026-12-23: o título da sessão e a descrição curta do subagente aparecem na tela
 
 **Pronto quando:** o dono abre o Claude Code em qualquer projeto, chama um subagente, e vê os dois no escritório com o estado certo em até 10 segundos.
 

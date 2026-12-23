@@ -47,3 +47,4 @@ Uma linha por decisão, com data e motivo.
 | 2026-12-22 | Visitante mostra só pasta do projeto, tipo e estado, sem título da sessão nem descrição do subagente | A 010 mostrou que o Claude Code gera o título a partir da conversa, e o plano proíbe conteúdo de conversa na tela |
 | 2026-12-23 | Pedido de permissão mostra o comando inteiro, com caracteres invisíveis escritos por extenso | A 021 mostrou que o dono aprovava sem ver o que ia rodar |
 | 2026-12-23 | Comando de teste do dono, ao abrir com `--dir`, só pela variável `PIXEL_OFFICE_TEST_COMMAND` | Nesse modo o `config.json` fica na pasta em que os agentes escrevem |
+| 2026-12-23 | Visitante mostra o título da sessão e a descrição curta do subagente | Autorizado pelo dono: sem isso ele não sabia em que cada agente trabalha. Substitui a decisão de 22/12. Só na tela: nada é gravado nem registrado |
